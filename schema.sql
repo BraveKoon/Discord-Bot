@@ -34,9 +34,9 @@ create table if not exists public.stock_guilds (
 create table if not exists public.stocks (
   guild_id    text not null,
   name        text not null,
-  price       bigint not null,
-  prev        bigint not null,
-  base        bigint not null,
+  price       numeric(40,0) not null,
+  prev        numeric(40,0) not null,
+  base        numeric(40,0) not null,
   vol         double precision not null,
   history     jsonb not null default '[]'::jsonb,
   extra       jsonb not null default '{}'::jsonb,
@@ -48,7 +48,7 @@ create table if not exists public.stocks (
 create table if not exists public.stock_players (
   guild_id    text not null,
   user_id     text not null,
-  cash        bigint not null,
+  cash        numeric(40,0) not null,   -- bigint 한도를 넘는 큰 금액도 저장하도록 numeric
   last_bonus  double precision not null default 0,
   extra       jsonb not null default '{}'::jsonb,
   updated_at  timestamptz not null default now(),
@@ -60,7 +60,7 @@ create table if not exists public.stock_holdings (
   guild_id    text not null,
   user_id     text not null,
   stock_name  text not null,
-  qty         bigint not null,
+  qty         numeric(40,0) not null,
   avg         double precision not null default 0,
   updated_at  timestamptz not null default now(),
   primary key (guild_id, user_id, stock_name)
@@ -77,10 +77,10 @@ create table if not exists public.trade_log (
   user_id          text not null,
   kind             text not null,
   stock_name       text,
-  qty              bigint,
-  price            bigint,                    -- 1주 가격
-  amount           bigint,
-  cash_after       bigint,
+  qty              numeric(40,0),
+  price            numeric(40,0),             -- 1주 가격
+  amount           numeric(40,0),
+  cash_after       numeric(40,0),
   profit           double precision,          -- 매도 손익
   counterparty_id  text,                      -- 송금 상대 / 처리한 관리자
   note             text,
@@ -113,6 +113,17 @@ create table if not exists public.delete_log_config (
   channel_id  bigint not null,
   updated_at  timestamptz not null default now()
 );
+
+-- ---------- 이미 예전 버전(bigint)으로 만들었다면 큰 숫자용 타입으로 바꿔요 (여러 번 실행해도 안전) ----------
+alter table public.stocks         alter column price      type numeric(40,0),
+                                  alter column prev       type numeric(40,0),
+                                  alter column base       type numeric(40,0);
+alter table public.stock_players  alter column cash       type numeric(40,0);
+alter table public.stock_holdings alter column qty        type numeric(40,0);
+alter table public.trade_log      alter column qty        type numeric(40,0),
+                                  alter column price      type numeric(40,0),
+                                  alter column amount     type numeric(40,0),
+                                  alter column cash_after type numeric(40,0);
 
 -- ---------- updated_at 트리거 ----------
 do $$

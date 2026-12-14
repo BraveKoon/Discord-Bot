@@ -57,6 +57,8 @@ def _brief(e: Exception) -> str:
 
 
 def _int(v, default=0) -> int:
+    if isinstance(v, int) and not isinstance(v, bool):
+        return v  # 2**53 이 넘는 큰 정수도 float 을 거치지 않고 그대로 유지
     try:
         return int(round(float(v)))
     except (TypeError, ValueError):
@@ -224,16 +226,37 @@ class Store:
             self._client = create_client(self._url, self._key)
         return self._client
 
-    def _retry(self, what, fn):
+    def _retry(self, what, fn, tries=RETRIES):
         """(성공 여부, 결과). 예외는 밖으로 안 던져요."""
-        for i in range(RETRIES):
+        for i in range(tries):
             try:
                 return True, fn()
             except Exception as e:
-                log.warning("Supabase %s 실패 (%d/%d): %s", what, i + 1, RETRIES, _brief(e))
-                if i < RETRIES - 1:
+                log.warning("Supabase %s 실패 (%d/%d): %s", what, i + 1, tries, _brief(e))
+                if i < tries - 1:
                     time.sleep(1.5 ** i)
         return False, None
+
+    def _send(self, label, chunk, call):
+        """chunk 를 한 번에 보내요. 실패하면 한 줄씩 나눠 보내서, 문제 있는 행 하나가
+        나머지를 막지 않게 해요. (연속 3번 실패하면 DB 장애로 보고 멈춰요)
+        성공한 항목들을 돌려줘요."""
+        ok, _ = self._retry(label, lambda: call(chunk))
+        if ok:
+            return list(chunk)
+        if len(chunk) == 1:
+            return []
+        done, fails = [], 0
+        for item in chunk:
+            ok, _ = self._retry(label, lambda item=item: call([item]), tries=1)
+            if ok:
+                done.append(item)
+                fails = 0
+            else:
+                fails += 1
+                if fails >= 3:
+                    break
+        return done
 
     def _fetch_all(self):
         out = {}
@@ -418,7 +441,7 @@ class Store:
         """스레드에서 실행해요. 성공한 것만 result 에 담아 돌려줘요."""
         if plan["local"]:
             return self._execute_local(plan)
-        result = {"upserted": {}, "deleted": {}, "trades_done": 0}
+        result = {"upserted": {}, "deleted": {}, "trade_ids": []}
         for t, (ups, dels) in plan["changes"].items():
             keys = TABLES[t]
             # 삭제: 앞쪽 키가 같은 것끼리 묶어서 마지막 컬럼을 in_ 으로 한 번에 지워요
@@ -440,29 +463,27 @@ class Store:
             for i in range(0, len(ups), BATCH):
                 chunk = ups[i:i + BATCH]
 
-                def upsert(chunk=chunk):
+                def upsert(part, t=t, keys=keys):
                     return self._get_client().table(t).upsert(
-                        [r for _, r in chunk], on_conflict=",".join(keys)
+                        [r for _, r in part], on_conflict=",".join(keys)
                     ).execute()
-                ok, _ = self._retry(f"{t} 저장", upsert)
-                if ok:
-                    result["upserted"].setdefault(t, []).extend(chunk)
+                done = self._send(f"{t} 저장", chunk, upsert)
+                if done:
+                    result["upserted"].setdefault(t, []).extend(done)
         trades = plan["trades"]
         for i in range(0, len(trades), BATCH):
             chunk = trades[i:i + BATCH]
 
-            def insert(chunk=chunk):
+            def insert(part):
                 return self._get_client().table("trade_log").upsert(
-                    chunk, on_conflict="event_id", ignore_duplicates=True
+                    part, on_conflict="event_id", ignore_duplicates=True
                 ).execute()
-            ok, _ = self._retry("trade_log 저장", insert)
-            if not ok:
-                break  # 순서를 지키려고 실패하면 거기서 멈추고 다음 주기에 다시 보내요
-            result["trades_done"] += len(chunk)
+            done = self._send("trade_log 저장", chunk, insert)
+            result["trade_ids"].extend(r["event_id"] for r in done)
         return result
 
     def _execute_local(self, plan: dict) -> dict:
-        result = {"local_written": {}, "trades_done": 0}
+        result = {"local_written": {}, "trade_ids": []}
         for path, text in plan["files"].items():
             try:
                 tmp = path + ".tmp"
@@ -478,7 +499,7 @@ class Store:
                 with open(path, "a", encoding="utf-8") as f:
                     for row in plan["trades"]:
                         f.write(json.dumps(row, ensure_ascii=False) + "\n")
-                result["trades_done"] = len(plan["trades"])
+                result["trade_ids"] = [r["event_id"] for r in plan["trades"]]
             except OSError as e:
                 log.error("로컬 거래 기록 저장 실패: %s", _brief(e))
         return result
@@ -491,9 +512,9 @@ class Store:
         for t, ups in result.get("upserted", {}).items():
             for k, r in ups:
                 self.snap[t][k] = r
-        n = result.get("trades_done", 0)
-        if n:
-            del self._trades[:n]
+        sent = set(result.get("trade_ids", ()))
+        if sent:
+            self._trades = [e for e in self._trades if e.get("event_id") not in sent]
         self._local_last.update(result.get("local_written", {}))
 
     async def flush(self, force: bool = False) -> bool:
