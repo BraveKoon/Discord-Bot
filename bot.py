@@ -1423,8 +1423,9 @@ async def stock_list(interaction: discord.Interaction):
         sign = "+" if diff > 0 else "-" if diff < 0 else " "
         arrow = "▲" if diff > 0 else "▼" if diff < 0 else "-"
         pct = abs(diff) / st["prev"] * 100 if st["prev"] else 0.0
+        dot = "🟢" if diff > 0 else "🔴" if diff < 0 else "⚪"  # 모바일은 diff 색이 안 나와서 이모지로 색을 알려줘요
         embed.add_field(
-            name=f"`{i}` {name}",
+            name=f"{dot} `{i}` {name}",
             value=(f"```diff\n{sign}  {st['price']:,}\n{sign} {arrow} {abs(diff):,}\n"
                    f"{sign}  {pct:.2f}%\n```"),
             inline=True,
