@@ -1391,7 +1391,13 @@ def _web_next_tick():
     return nxt.timestamp() if nxt is not None else None
 
 
+def _web_is_member(gid, uid) -> bool:
+    g = bot.get_guild(int(gid)) if str(gid).isdigit() else None
+    return bool(g and str(uid).isdigit() and g.get_member(int(uid)) is not None)
+
+
 webapp.set_context(
+    is_member=_web_is_member, client_id=lambda: bot.user.id if bot.user else None,
     get_stock=load_stock_data, guild_name=_web_guild_name, member_name=_web_member_name,
     next_tick_ts=_web_next_tick, sector_of=lambda name, st: stock_sector(name, st),
     tick_minutes=STOCK_TICK_MINUTES,

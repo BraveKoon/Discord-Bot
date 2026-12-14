@@ -45,6 +45,7 @@ footer{padding:6px 16px 28px;text-align:center}
 <header>
   <h1>📈 주식 도우미</h1>
   <select id="guild" aria-label="서버"></select>
+  <span id="who" class="small"></span>
   <span id="clock" class="dim small"></span>
   <a href="/dash/logout"><button type="button">나가기</button></a>
 </header>
@@ -55,9 +56,10 @@ footer{padding:6px 16px 28px;text-align:center}
   </section>
   <div class="grid2">
     <section>
-      <h2>내 포트폴리오 점검</h2>
-      <select id="player" aria-label="유저"></select>
-      <div id="pf" style="margin-top:10px" class="dim">유저를 고르면 가진 종목별로 팔지/보유할지 알려줘요.</div>
+      <h2 id="pfTitle">내 자산</h2>
+      <div id="me" style="margin-bottom:8px"></div>
+      <select id="player" aria-label="유저" hidden></select>
+      <div id="pf" style="margin-top:10px" class="dim"></div>
     </section>
     <section class="news">
       <h2>최근 소식</h2>
@@ -130,10 +132,24 @@ function render() {
     g.replaceChildren(...data.guilds.map((x) => el("option", {value: x.id, text: x.name})));
   }
   g.value = guild; g.hidden = data.guilds.length < 2;
-  const p = $("player"), cur = p.value;
-  p.replaceChildren(el("option", {value: "", text: "유저 선택"}),
-    ...data.players.map((x, i) => el("option", {value: x.id, text: `${i + 1}위 ${x.name} (${x.assets}원)`})));
-  p.value = cur;
+  const a = data.auth, p = $("player"), cur = p.value;
+  $("who").textContent = a.kind === "discord" ? "👤 " + (data.me ? data.me.name : a.name) : "";
+  p.hidden = !a.pick;
+  if (a.pick) {
+    p.replaceChildren(el("option", {value: "", text: "유저 선택"}),
+      ...data.players.map((x, i) => el("option", {value: x.id, text: `${i + 1}위 ${x.name} (${x.assets}원)`})));
+    p.value = cur;
+  }
+  const me = $("me"); me.replaceChildren();
+  if (a.kind === "discord" && data.me) {
+    me.append(data.me.in_game
+      ? el("div", null, el("b", {text: data.me.assets + "원"}), el("span", {class: "dim small", text: `  총 자산 · ${data.me.rank}위 / ${data.me.of}명`}))
+      : el("div", {class: "dim", text: "아직 주식 게임에 참여하지 않았어요."}));
+  } else if (a.kind === "guest") {
+    $("pf").className = "dim"; $("pf").replaceChildren(el("a", {href: "/dash/oauth/start", style: "text-decoration:underline"}, "디스코드로 로그인"), " 하면 내 자산이 보여요.");
+  } else if (a.kind === "password") {
+    if (!$("player").value) $("pf").textContent = "유저를 고르면 가진 종목별로 팔지/보유할지 알려줘요.";
+  }
 }
 function tick() {
   if (!data) return;
@@ -144,18 +160,18 @@ function tick() {
 async function load() {
   try {
     const d = await api("/dash/api/data" + (guild ? "?guild=" + encodeURIComponent(guild) : ""));
-    if (d.error) { $("stocks").replaceChildren(el("tr", null, el("td", {text: d.error}))); return; }
+    if (d.error) { $("stocks").replaceChildren(el("tr", null, el("td", {text: d.error}))); $("pf").textContent = ""; return; }
     data = d; guild = d.guild; render(); tick();
-    if ($("player").value) loadPf();
+    if (d.auth.kind === "discord" || $("player").value) loadPf();
   } catch (e) { if (e.message !== "login") console.error(e); }
 }
 async function loadPf() {
-  const u = $("player").value, box = $("pf");
-  if (!u) { box.className = "dim"; box.textContent = "유저를 고르면 가진 종목별로 팔지/보유할지 알려줘요."; return; }
+  const mine = data && data.auth.kind === "discord", u = mine ? "" : $("player").value, box = $("pf");
+  if (!mine && !u) { box.className = "dim"; box.textContent = "유저를 고르면 가진 종목별로 팔지/보유할지 알려줘요."; return; }
   const d = await api(`/dash/api/portfolio?guild=${encodeURIComponent(guild)}&user=${encodeURIComponent(u)}`);
   box.className = ""; box.replaceChildren();
   if (d.error) { box.textContent = d.error; return; }
-  box.append(el("div", null, el("b", {text: d.name}), ` · 현금 ${d.cash}원 · 총 자산 ${d.total}원`));
+  box.append(el("div", null, mine ? "" : el("b", {text: d.name + " · "}), `현금 ${d.cash}원 · 총 자산 ${d.total}원`));
   if (!d.holdings.length) box.append(el("div", {class: "dim", text: "가진 주식이 없어요."}));
   for (const h of d.holdings) {
     box.append(el("div", {style: "padding:8px 0;border-top:1px solid var(--line);margin-top:8px"},

@@ -1,13 +1,21 @@
-"""주식 추천 웹사이트 (비밀번호를 아는 사람만 볼 수 있어요).
+"""주식 추천 웹사이트.
 
-- SITE_PASSWORD 환경변수가 없으면 사이트는 꺼져 있어요(주소로 들어가도 404).
+- 로그인 방법 두 가지: 디스코드 로그인(DISCORD_CLIENT_SECRET) / 접속 코드(SITE_PASSWORD).
+  둘 다 없으면 사이트는 꺼져 있어요(주소로 들어가도 404).
+- 디스코드로 로그인하면 그 서버 멤버만 들어오고, 본인 자산만 볼 수 있어요.
+  디스코드 로그인을 켜 두면 접속 코드는 "구경만"(시세·추천·소식) 하는 손님용이 돼요.
 - 봇과 같은 서버에서 돌아가서 DB 키는 브라우저로 나가지 않아요. 화면에는 가공된 값만 보내요.
 - 읽기 전용이에요. 사이트에서 주식을 사고팔거나 데이터를 바꿀 수는 없어요.
 """
 import hashlib
 import hmac
+import json
 import os
+import secrets
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from datetime import timedelta
 
 from flask import Blueprint, jsonify, redirect, request, session, abort, send_file
@@ -30,15 +38,35 @@ def _password() -> str:
     return os.environ.get("SITE_PASSWORD", "")
 
 
+def _oauth_on() -> bool:
+    return bool(os.environ.get("DISCORD_CLIENT_SECRET"))
+
+
+def _base_url() -> str:
+    return (os.environ.get("SITE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").rstrip("/")
+
+
+def _redirect_uri() -> str:
+    return _base_url() + "/dash/callback"
+
+
+def _client_id() -> str:
+    cid = os.environ.get("DISCORD_CLIENT_ID")
+    if cid:
+        return cid
+    fn = CTX.get("client_id")
+    return str(fn() or "") if fn else ""
+
+
 def register(app) -> None:
     pw = _password()
-    if not pw:
-        print("웹사이트: SITE_PASSWORD 가 없어서 꺼져 있어요.")
+    if not pw and not _oauth_on():
+        print("웹사이트: SITE_PASSWORD / DISCORD_CLIENT_SECRET 가 없어서 꺼져 있어요.")
         return
     secret = os.environ.get("SITE_SECRET") or hashlib.sha256(
-        ("site:" + pw + ":" + os.environ.get("DISCORD_TOKEN", "")).encode()
+        ("site:" + pw + ":" + os.environ.get("DISCORD_CLIENT_SECRET", "") + ":" + os.environ.get("DISCORD_TOKEN", "")).encode()
     ).hexdigest()
-    app.secret_key = secret  # 비밀번호가 바뀌면 이전 로그인은 모두 풀려요
+    app.secret_key = secret  # 비밀번호/시크릿이 바뀌면 이전 로그인은 모두 풀려요
     app.config.update(
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
@@ -47,7 +75,9 @@ def register(app) -> None:
         PERMANENT_SESSION_LIFETIME=timedelta(days=30),
     )
     app.register_blueprint(bp)
-    print("웹사이트: /dash 로 열려 있어요.")
+    if _oauth_on() and not _base_url():
+        print("웹사이트: 디스코드 로그인에 SITE_URL(예: https://내서비스.onrender.com)이 필요해요.")
+    print(f"웹사이트: /dash 로 열려 있어요. (디스코드 로그인 {'켜짐' if _oauth_on() else '꺼짐'}, 접속 코드 {'켜짐' if pw else '꺼짐'})")
 
 
 def set_context(**kw) -> None:
@@ -69,8 +99,12 @@ def _blocked(key: str) -> bool:
     return len(mine) >= PER_IP or len(_global_fails) >= GLOBAL_MAX
 
 
+def _uid() -> str:
+    return session.get("uid") or ""
+
+
 def _authed() -> bool:
-    return session.get("ok") == 1
+    return bool(session.get("uid")) or (session.get("ok") == 1 and bool(_password()))
 
 
 @bp.after_request
@@ -83,25 +117,41 @@ def _headers(resp):
     return resp
 
 
-LOGIN_HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
-<title>접속</title><style>
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:#1e1f22;color:#dcddde;font-family:system-ui,'Apple SD Gothic Neo','Malgun Gothic',sans-serif}
-form{background:#2b2d31;padding:28px;border-radius:12px;width:min(320px,86vw);display:grid;gap:12px}
-h1{margin:0 0 4px;font-size:18px}input,button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #3f4147;background:#1e1f22;color:inherit}
-button{background:#5865f2;border:0;cursor:pointer}.e{color:#f38ba8;font-size:13px;min-height:16px}
-</style></head><body><form method="post" action="/dash/login"><h1>📈 주식 도우미</h1>
-<input type="password" name="pw" placeholder="접속 코드" autofocus autocomplete="current-password" required>
-<div class="e">__MSG__</div><button type="submit">들어가기</button></form></body></html>"""
+LOGIN_CSS = """body{margin:0;min-height:100vh;display:grid;place-items:center;background:#1e1f22;color:#dcddde;font-family:system-ui,'Apple SD Gothic Neo','Malgun Gothic',sans-serif}
+.box{background:#2b2d31;padding:28px;border-radius:12px;width:min(320px,86vw);display:grid;gap:12px}
+h1{margin:0 0 4px;font-size:18px}input,button,.btn{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #3f4147;background:#1e1f22;color:inherit}
+button,.btn{background:#5865f2;border:0;cursor:pointer;text-align:center;text-decoration:none;color:#fff}.e{color:#f38ba8;font-size:13px;min-height:16px}
+.sep{color:#949ba4;font-size:12px;text-align:center}"""
+
+
+def _login_page(msg: str = "") -> str:
+    from html import escape
+
+    parts = []
+    if _oauth_on():
+        parts.append('<a class="btn" href="/dash/oauth/start">Discord로 로그인</a>')
+    if _oauth_on() and _password():
+        parts.append('<div class="sep">또는 접속 코드로 구경만 하기</div>')
+    if _password():
+        parts.append('<form method="post" action="/dash/login" style="display:grid;gap:10px">'
+                     '<input type="password" name="pw" placeholder="접속 코드" autocomplete="current-password" required>'
+                     '<button type="submit">들어가기</button></form>')
+    return ('<!doctype html><html lang="ko"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<meta name="robots" content="noindex,nofollow"><title>접속</title>'
+            f"<style>{LOGIN_CSS}</style></head><body><div class=\"box\"><h1>📈 주식 도우미</h1>"
+            + "".join(parts) + f'<div class="e">{escape(msg)}</div></div></body></html>')
 
 
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "GET":
-        return LOGIN_HTML.replace("__MSG__", "")
+        return _login_page(request.args.get("msg", "")[:80])
+    if not _password():
+        abort(404)
     key = _client_key()
     if _blocked(key):
-        return LOGIN_HTML.replace("__MSG__", "시도가 너무 많아요. 잠시 뒤에 다시 해주세요."), 429
+        return _login_page("시도가 너무 많아요. 잠시 뒤에 다시 해주세요."), 429
     given = (request.form.get("pw") or "").encode("utf-8")
     if hmac.compare_digest(given, _password().encode("utf-8")):
         session.clear()
@@ -111,7 +161,71 @@ def login():
     _fails.setdefault(key, []).append(time.time())
     _global_fails.append(time.time())
     time.sleep(1)  # 무차별 대입을 늦춰요
-    return LOGIN_HTML.replace("__MSG__", "코드가 달라요."), 401
+    return _login_page("코드가 달라요."), 401
+
+
+# ----- 디스코드 로그인 (OAuth2, identify 권한만 써요. 받은 토큰은 저장하지 않아요) -----
+DISCORD_API = "https://discord.com/api/v10"
+_UA = "DiscordBot (stock-dashboard, 1.0)"
+
+
+def _http(req: urllib.request.Request) -> dict:
+    req.add_header("User-Agent", _UA)
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def _exchange_code(code: str) -> dict:
+    body = urllib.parse.urlencode({
+        "client_id": _client_id(), "client_secret": os.environ.get("DISCORD_CLIENT_SECRET", ""),
+        "grant_type": "authorization_code", "code": code, "redirect_uri": _redirect_uri(),
+    }).encode()
+    req = urllib.request.Request(DISCORD_API + "/oauth2/token", data=body,
+                                 headers={"Content-Type": "application/x-www-form-urlencoded"})
+    return _http(req)
+
+
+def _fetch_me(token: str) -> dict:
+    return _http(urllib.request.Request(DISCORD_API + "/users/@me", headers={"Authorization": f"Bearer {token}"}))
+
+
+@bp.route("/oauth/start")
+def oauth_start():
+    if not _oauth_on():
+        abort(404)
+    if not _base_url() or not _client_id():
+        return redirect("/dash/login?msg=" + urllib.parse.quote("디스코드 로그인 설정이 덜 됐어요."))
+    state = secrets.token_urlsafe(24)
+    session.clear()
+    session["state"] = state
+    q = urllib.parse.urlencode({
+        "client_id": _client_id(), "redirect_uri": _redirect_uri(), "response_type": "code",
+        "scope": "identify", "state": state, "prompt": "none",
+    })
+    return redirect("https://discord.com/oauth2/authorize?" + q)
+
+
+@bp.route("/callback")
+def oauth_callback():
+    if not _oauth_on():
+        abort(404)
+    want = session.pop("state", "")
+    got = request.args.get("state", "")
+    code = request.args.get("code", "")
+    if not want or not got or not hmac.compare_digest(want.encode(), got.encode()) or not code:
+        return redirect("/dash/login?msg=" + urllib.parse.quote("로그인이 취소됐거나 만료됐어요. 다시 해주세요."))
+    try:
+        tok = _exchange_code(code)
+        me = _fetch_me(tok["access_token"])
+        uid = str(int(me["id"]))
+    except Exception as e:  # 토큰/시크릿이 로그에 남지 않게 종류만 적어요
+        print(f"디스코드 로그인 실패: {type(e).__name__}")
+        return redirect("/dash/login?msg=" + urllib.parse.quote("디스코드 로그인에 실패했어요. 잠시 뒤에 다시 해주세요."))
+    session.clear()
+    session["uid"] = uid
+    session["dname"] = str(me.get("global_name") or me.get("username") or "")[:40]
+    session.permanent = True
+    return redirect("/dash/")
 
 
 @bp.route("/logout")
@@ -131,16 +245,28 @@ def _fmt(n) -> str:
     return f"{int(round(n)):,}"
 
 
-def _guild_list(data: dict) -> list:
-    return [{"id": gid, "name": CTX["guild_name"](gid)} for gid in data.get("guilds", {})]
+def _visible_guilds(data: dict) -> list:
+    """보여줄 서버 id 목록. 디스코드로 로그인했으면 본인이 멤버인 서버만 보여요."""
+    ids = list(data.get("guilds", {}))
+    uid = _uid()
+    if uid:
+        ids = [gid for gid in ids if CTX["is_member"](gid, uid)]
+    return ids
 
 
-def _pick_guild(data: dict):
+def _guild_list(ids: list) -> list:
+    return [{"id": gid, "name": CTX["guild_name"](gid)} for gid in ids]
+
+
+def _pick_guild(data: dict, ids: list):
     gid = request.args.get("guild") or ""
-    guilds = data.get("guilds", {})
-    if gid not in guilds:
-        gid = next(iter(guilds), "")
-    return gid, guilds.get(gid)
+    if gid not in ids:
+        gid = ids[0] if ids else ""
+    return gid, data.get("guilds", {}).get(gid)
+
+
+def _total(g: dict, p: dict) -> int:
+    return p["cash"] + sum(h["qty"] * g["stocks"][n]["price"] for n, h in p["holdings"].items() if n in g["stocks"])
 
 
 def _stock_rows(g: dict) -> list:
@@ -163,6 +289,16 @@ def _stock_rows(g: dict) -> list:
     return rows
 
 
+def _auth_info() -> dict:
+    uid = _uid()
+    return {
+        "kind": "discord" if uid else "guest" if _oauth_on() else "password",
+        "name": session.get("dname", "") if uid else "",
+        "pick": bool(not uid and not _oauth_on()),  # 접속 코드만 쓰는 예전 방식에서만 유저를 골라 봐요
+        "oauth": _oauth_on(),
+    }
+
+
 @bp.route("/api/data")
 def api_data():
     if not _authed():
@@ -170,20 +306,31 @@ def api_data():
     if not CTX:
         return jsonify(error="준비 중이에요. 잠시 뒤에 다시 열어주세요."), 503
     data = CTX["get_stock"]()
-    gid, g = _pick_guild(data)
-    if g is None:
-        return jsonify(guilds=[], stocks=[], news=[], players=[])
-    players = []
-    for uid, p in g.get("players", {}).items():
-        total = p["cash"] + sum(h["qty"] * g["stocks"][n]["price"] for n, h in p["holdings"].items() if n in g["stocks"])
-        players.append((total, uid))
-    players.sort(reverse=True)
+    ids = _visible_guilds(data)
+    auth = _auth_info()
+    if not ids:
+        msg = ("이 봇이 있는 서버의 멤버만 볼 수 있어요." if auth["kind"] == "discord" else "아직 주식 데이터가 없어요.")
+        return jsonify(error=msg, auth=auth, guilds=[], stocks=[], news=[], players=[]), 403 if auth["kind"] == "discord" else 200
+    gid, g = _pick_guild(data, ids)
+    players, me = [], None
+    ranked = sorted(((_total(g, p), uid) for uid, p in g.get("players", {}).items()), reverse=True)
+    if auth["pick"]:
+        players = [{"id": uid, "name": CTX["member_name"](gid, uid), "assets": _fmt(t)} for t, uid in ranked]
+    if auth["kind"] == "discord":
+        mine = g.get("players", {}).get(_uid())
+        nm = CTX["member_name"](gid, _uid())
+        me = {"name": session.get("dname") if nm.startswith("유저 ") and session.get("dname") else nm,
+              "in_game": mine is not None}
+        if mine is not None:
+            me["assets"] = _fmt(_total(g, mine))
+            me["rank"] = next(i for i, (_, u) in enumerate(ranked, 1) if u == _uid())
+            me["of"] = len(ranked)
     return jsonify(
-        guilds=_guild_list(data), guild=gid, guild_name=CTX["guild_name"](gid),
+        auth=auth, me=me, guilds=_guild_list(ids), guild=gid, guild_name=CTX["guild_name"](gid),
         last_tick=g.get("last_tick"), next_tick=CTX["next_tick_ts"](), tick_minutes=CTX["tick_minutes"],
         stocks=_stock_rows(g),
         news=list(reversed((g.get("news") or [])[-20:])),
-        players=[{"id": uid, "name": CTX["member_name"](gid, uid), "assets": _fmt(t)} for t, uid in players],
+        players=players,
     )
 
 
@@ -194,10 +341,19 @@ def api_portfolio():
     if not CTX:
         return jsonify(error="준비 중이에요."), 503
     data = CTX["get_stock"]()
-    gid, g = _pick_guild(data)
-    p = (g or {}).get("players", {}).get(request.args.get("user") or "")
-    if g is None or p is None:
-        return jsonify(error="유저를 찾을 수 없어요."), 404
+    ids = _visible_guilds(data)
+    gid, g = _pick_guild(data, ids)
+    if _uid():
+        uid = _uid()  # 디스코드 로그인: 항상 내 것만 (요청에 다른 유저를 적어도 무시해요)
+    elif not _oauth_on():
+        uid = request.args.get("user") or ""
+    else:
+        return jsonify(error="디스코드로 로그인하면 내 자산을 볼 수 있어요."), 403
+    p = (g or {}).get("players", {}).get(uid)
+    if g is None:
+        return jsonify(error="서버를 찾을 수 없어요."), 404
+    if p is None:
+        return jsonify(error="아직 주식 게임에 참여하지 않았어요. 디스코드에서 `/내주식`을 먼저 써보세요."), 404
     scores = {r["name"]: r["score"] for r in _stock_rows(g)}
     # 큰 숫자(자바스크립트가 정확히 못 다루는 값)는 서버에서 글자로 만들어 보내요
     values = {n: h["qty"] * g["stocks"][n]["price"] for n, h in p["holdings"].items() if n in g["stocks"]}
@@ -216,5 +372,4 @@ def api_portfolio():
             "advice": advisor.holding_advice(h, price, scores.get(n, 0), weight),
         })
     rows.sort(key=lambda r: -r["weight"])
-    return jsonify(name=CTX["member_name"](gid, request.args.get("user")), cash=_fmt(p["cash"]),
-                   total=_fmt(total), holdings=rows)
+    return jsonify(name=CTX["member_name"](gid, uid), cash=_fmt(p["cash"]), total=_fmt(total), holdings=rows)
