@@ -1396,9 +1396,11 @@ async def stock_list(interaction: discord.Interaction):
         diff = st["price"] - st["prev"]
         sign = "+" if diff > 0 else "-" if diff < 0 else " "
         arrow = "▲" if diff > 0 else "▼" if diff < 0 else "-"
+        pct = abs(diff) / st["prev"] * 100 if st["prev"] else 0.0
         embed.add_field(
             name=f"`{i}` {name}",
-            value=f"```diff\n{sign}  {st['price']:,}\n{sign} {arrow} {abs(diff):,}\n```",
+            value=(f"```diff\n{sign}  {st['price']:,}\n{sign} {arrow} {abs(diff):,}\n"
+                   f"{sign}  {pct:.2f}%\n```"),
             inline=True,
         )
     footer = next_change_short()
