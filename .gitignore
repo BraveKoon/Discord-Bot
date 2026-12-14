@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# 봇이 로컬 모드로 돌 때 만드는 데이터 파일 (실제 데이터라 git 에 올리지 않아요)
+stock_data.json
+prob_roulette.json
+alert_config.json
+delete_log_config.json
+trade_log.jsonl
+*.tmp
