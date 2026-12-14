@@ -1038,21 +1038,170 @@ def change_text(st: dict) -> str:
     return f"{arrow} {abs(diff):,} ({abs(pct):.2f}%)"
 
 
+# ----- 주가 변동 / 소식 -----
+# 종목 이름에 이 글자가 들어 있으면 그 업종으로 봐요. (같은 업종끼리 같이 움직이고 업종 소식도 나와요)
+SECTOR_KEYWORDS = [
+    ("항공", ("항공", "에어")),
+    ("자동차", ("자동차", "모터")),
+    ("전자", ("전자", "테크", "반도체", "컴퓨터")),
+    ("바이오", ("바이오", "제약", "약품")),
+    ("식품", ("식품", "물산", "푸드", "빵", "라면")),
+    ("금융", ("은행", "금융", "증권", "보험")),
+    ("건설", ("개발", "건설", "건축")),
+]
+NO_SECTOR = "기타"  # 업종을 못 정한 종목은 업종 연동 없이 혼자 움직여요
+
+SECTOR_SHOCK_STD = 0.008  # 업종 전체가 매 변동마다 같이 흔들리는 정도
+SECTOR_BETA = 0.5  # 종목이 업종 흐름을 따라가는 비율
+MOMENTUM_KEEP = 0.5  # 직전 변동이 다음 변동에 남는 비율 (0이면 관성 없음)
+MOMENTUM_WEIGHT = 0.25  # 관성이 가격에 주는 영향
+REGIME_START_P = 0.008  # 가만히 있다가 상승세/하락세가 시작될 확률(종목·변동당)
+REGIME_DRIFT = 0.35  # 상승세/하락세일 때 변동폭의 몇 배만큼 한쪽으로 기울지
+SECTOR_EVENT_P = 0.03  # 업종 전체 호재/악재가 터질 확률(변동당)
+PEER_SPILLOVER = 0.2  # 한 종목의 급변동이 같은 업종 다른 종목에 번지는 비율
+NEWS_KEEP = 30  # 저장해 두는 소식 개수
+
+# 업종별 소식 문구. {n}=종목 이름. 앞에 '큰/소폭' 같은 크기 표현이 붙어서 나가요.
+STOCK_NEWS = {
+    "전자": (["신형 반도체 대량 수주 소식에", "차세대 제품 공개 이후 주문이 몰리며", "해외 대형 고객사와 공급 계약을 맺으며"],
+             ["주력 제품 발열 논란이 퍼지며", "핵심 부품 공급이 끊겼다는 소식에", "신제품 출시가 연기되며"]),
+    "식품": (["신제품이 입소문을 타며", "해외 수출 물량이 크게 늘며", "원재료 가격이 안정돼 이익이 늘 거라는 전망에"],
+             ["위생 점검에서 문제가 지적되며", "원재료 값이 오르며 수익성 우려에", "불매 움직임이 퍼지며"]),
+    "바이오": (["신약 임상 2상 통과 소식에", "기술 수출 계약이 성사되며", "주요 학회에서 연구 결과가 호평받으며"],
+             ["임상 시험에서 부작용이 보고되며", "허가 심사가 미뤄진다는 소식에", "핵심 연구진이 이탈한다는 소식에"]),
+    "항공": (["여객 수요가 폭발하며", "노선 확대와 항공권 가격 인상 소식에", "국제 유가가 내려 비용 부담이 줄 거라는 전망에"],
+             ["기체 결함 점검으로 운항이 줄줄이 취소되며", "유가가 치솟아 비용 부담이 커지며", "파업 예고 소식에"]),
+    "자동차": (["신형 모델 사전 계약이 몰리며", "해외 공장 증설 소식에", "전기차 판매가 급증하며"],
+             ["대규모 리콜 소식에", "부품 수급 차질로 생산이 멈추며", "신차 판매가 기대에 못 미치며"]),
+    "금융": (["기준금리 인상으로 이자 수익이 늘 거란 기대에", "분기 순이익이 시장 예상을 웃돌며", "배당 확대 발표에"],
+             ["부실 대출이 늘었다는 소식에", "금융 당국의 제재 소식에", "분기 실적이 시장 예상을 밑돌며"]),
+    "건설": (["대형 개발 사업을 따내며", "신도시 개발 호재 소식에", "분양이 완판되며"],
+             ["공사 현장 사고로 영업이 정지되며", "자재값이 폭등해 원가 부담이 커지며", "분양이 미달되며"]),
+    NO_SECTOR: (["대규모 수주 소식에", "실적 개선 기대감에", "새 사업 진출 소식에"],
+                ["실적 부진 우려에", "경영진 관련 악재가 불거지며", "사업 차질 소식에"]),
+}
+SECTOR_NEWS = {  # 업종 전체 소식 문구
+    True: ["정부 지원책 발표에", "업황 회복 기대가 퍼지며", "관련 수요가 크게 늘며"],
+    False: ["규제 강화 소식에", "업황 둔화 우려가 퍼지며", "수요가 위축되며"],
+}
+TREND_NEWS = {
+    True: ["투자자들의 관심이 모이며 상승세에 올라탔어요", "매수세가 이어지며 오름세로 돌아섰어요"],
+    False: ["매도세가 이어지며 내림세로 돌아섰어요", "투자 심리가 식으며 하락세로 접어들었어요"],
+}
+
+
+def stock_sector(name: str, st: dict) -> str:
+    """종목의 업종. 처음 정해지면 종목 정보에 저장해 둬요(관리자가 바꾼 값도 존중)."""
+    sec = st.get("sector")
+    if not sec:
+        sec = NO_SECTOR
+        for label, keys in SECTOR_KEYWORDS:
+            if any(k in name for k in keys):
+                sec = label
+                break
+        st["sector"] = sec
+    return sec
+
+
+def _size_word(pct: float) -> str:
+    a = abs(pct)
+    return "소폭" if a < 6 else "크게" if a < 12 else "급격히" if a < 20 else "폭발적으로"
+
+
+def add_news(g: dict, kind: str, subject: str, text: str, pct: float = None) -> str:
+    """소식을 기록해요. 화면 하단/최근 소식용 한 줄 문장을 돌려줘요."""
+    line = text if pct is None else f"{text} ({pct:+.1f}%)"
+    g["news"] = (list(g.get("news") or []) + [
+        {"ts": int(time.time()), "kind": kind, "subject": subject, "text": line, "pct": pct}
+    ])[-NEWS_KEEP:]
+    return line
+
+
 def tick_guild(g: dict) -> str:
-    """한 번 가격을 바꿔요. 급등락(호재/악재)이 있으면 그 설명을 돌려줘요."""
-    event_text = ""
-    for name, st in g["stocks"].items():
-        change = random.gauss(0, st["vol"])
-        change += 0.5 * st["vol"] ** 2  # 출렁이다 보면 평균이 슬금슬금 내려가는 현상을 보정
+    """한 번 가격을 바꿔요. 급등락·추세 전환·업종 소식이 있으면 소식으로 기록하고 마지막 한 줄을 돌려줘요.
+
+    가격 변동 = 개별 랜덤 + 업종 흐름 + 직전 변동의 관성 + (상승세/하락세 중이면) 한쪽으로 기울기
+                + (호재/악재가 터지면) 급변동 + 평균으로 되돌아오는 힘
+    """
+    stocks = g["stocks"]
+    secs = {n: stock_sector(n, st) for n, st in stocks.items()}
+    members = {}
+    for n, sec in secs.items():
+        if sec != NO_SECTOR:
+            members.setdefault(sec, []).append(n)
+
+    sector_move = {sec: random.gauss(0, SECTOR_SHOCK_STD) for sec in members}  # 업종 공통 흐름
+    pending = []  # (kind, subject, 문구, 가격 변동을 붙일 종목 또는 None)
+
+    # 업종 전체 호재/악재: 같은 업종 종목이 2개 이상일 때만
+    wide = [sec for sec, ns in members.items() if len(ns) >= 2]
+    if wide and random.random() < SECTOR_EVENT_P:
+        sec = random.choice(wide)
+        up = random.random() < 0.5
+        sector_move[sec] += random.uniform(0.03, 0.07) * (1 if up else -1)
+        pending.append(("업종호재" if up else "업종악재", sec,
+                        f"{sec} 업종 전체가 {random.choice(SECTOR_NEWS[up])} {'들썩여요' if up else '움츠러들어요'}", None))
+
+    # 개별 호재/악재 (변동폭이 큰 종목일수록 소식이 잦아요)
+    jumps = {}
+    for n, st in stocks.items():
+        if random.random() < min(0.06, 0.008 + st["vol"] * 0.5):
+            up = random.random() < 0.5
+            jumps[n] = random.uniform(0.08, 0.22) * (1 if up else -1)
+    spill = {n: 0.0 for n in stocks}
+    for n, j in jumps.items():
+        for peer in members.get(secs[n], []):
+            if peer != n:
+                spill[peer] += j * PEER_SPILLOVER
+
+    for name, st in stocks.items():
+        vol = st["vol"]
+        mom = float(st.get("mom") or 0.0)
+        regime = int(st.get("regime") or 0)
+        left = int(st.get("regime_left") or 0)
+
+        change = random.gauss(0, vol)
+        change += 0.5 * vol ** 2  # 출렁이다 보면 평균이 슬금슬금 내려가는 현상을 보정
         change += 0.02 * (st["base"] - st["price"]) / st["base"]  # 너무 멀리 가면 살짝 되돌아와요
-        if random.random() < 0.03:  # 가끔 호재/악재
-            jump = random.choice([-1, 1]) * random.uniform(0.10, 0.25)
-            change += jump
-            event_text = f"{name} {'호재' if jump > 0 else '악재'}로 급변동"
+        change += SECTOR_BETA * sector_move.get(secs[name], 0.0) + spill[name]
+        change += MOMENTUM_WEIGHT * mom
+
+        if left > 0 and regime:  # 상승세/하락세 진행 중
+            change += regime * REGIME_DRIFT * vol
+            left -= 1
+            if left == 0:
+                regime = 0
+        elif name not in jumps and random.random() < REGIME_START_P:  # 조용히 추세가 시작돼요
+            up = random.random() < 0.5
+            regime, left = (1 if up else -1), random.randint(4, 10)
+            pending.append(("상승세" if up else "하락세", name, f"{name}, {random.choice(TREND_NEWS[up])}", None))
+
+        if name in jumps:
+            change += jumps[name]
+            regime, left = (1 if jumps[name] > 0 else -1), random.randint(3, 6)  # 소식 뒤에도 한동안 그 방향으로 기울어요
+            pending.append(("호재" if jumps[name] > 0 else "악재", name, name, name))
+
         change = max(-0.30, min(0.30, change))
         st["prev"] = st["price"]
         st["price"] = max(MIN_PRICE, int(round(st["price"] * (1 + change))))
+        real = (st["price"] - st["prev"]) / st["prev"] if st["prev"] else 0.0
+        st["mom"] = round(MOMENTUM_KEEP * mom + (1 - MOMENTUM_KEEP) * real, 6)
+        st["regime"], st["regime_left"] = regime, left
         st["history"] = (st["history"] + [st["price"]])[-HISTORY_LEN:]
+
+    event_text = ""
+    for kind, subject, text, who in pending:
+        if who is not None:  # 개별 호재/악재: 실제로 얼마나 움직였는지를 붙여요
+            st = stocks[who]
+            pct = (st["price"] - st["prev"]) / st["prev"] * 100 if st["prev"] else 0.0
+            up = kind == "호재"
+            phrase = random.choice(STOCK_NEWS[secs[who]][0 if up else 1])
+            text = f"{who}, {phrase} 주가가 {_size_word(pct)} {'오르고' if up else '내리고'} 있어요"
+            if any(p != who for p in members.get(secs[who], [])):
+                text += f" (같은 {secs[who]} 업종도 영향)"
+            event_text = add_news(g, kind, subject, text, pct)
+        else:
+            event_text = add_news(g, kind, subject, text)
     now = time.time()  # 마지막 변동 시각과 가격 기록 시각(그래프의 가로축용)
     g["last_tick"] = now
     g["tick_times"] = (list(g.get("tick_times") or []) + [now])[-HISTORY_LEN:]
@@ -1256,6 +1405,25 @@ async def stock_list(interaction: discord.Interaction):
     if g.get("last_event"):
         footer += f" · 최근 소식: {g['last_event']}"
     embed.set_footer(text=footer)
+    await interaction.response.send_message(embed=embed)
+
+
+# 최근 소식 보기: /주식소식
+NEWS_ICON = {"호재": "📈", "악재": "📉", "업종호재": "🌐", "업종악재": "🌐", "상승세": "↗️", "하락세": "↘️"}
+
+
+@bot.tree.command(name="주식소식", description="최근 주식 소식(호재/악재/업종/추세)을 봅니다")
+@app_commands.describe(count="보고 싶은 소식 개수 (기본 8)")
+async def stock_news(interaction: discord.Interaction, count: app_commands.Range[int, 1, 15] = 8):
+    data = load_stock_data()
+    g = ensure_guild(data, interaction.guild_id)
+    news = list(g.get("news") or [])[-count:][::-1]
+    if not news:
+        await interaction.response.send_message("아직 소식이 없어요. 주가가 몇 번 바뀌고 나면 소식이 올라와요.")
+        return
+    lines = [f"{NEWS_ICON.get(n.get('kind'), '📰')} <t:{int(n.get('ts', 0))}:R> {n.get('text', '')}" for n in news]
+    embed = discord.Embed(title="📰 최근 주식 소식", description="\n".join(lines), color=STOCK_EMBED_COLOR)
+    embed.set_footer(text=next_change_short())
     await interaction.response.send_message(embed=embed)
 
 
