@@ -4,6 +4,7 @@
 사용법 (봇 서버에서 쓰던 json 파일들을 한 폴더에 모아 두세요):
     python migrate_to_supabase.py --dir ./old_data --dry-run   # 옮길 내용만 미리 확인
     python migrate_to_supabase.py --dir ./old_data             # 실제로 옮기기
+    python migrate_to_supabase.py --backup backup_xxx.json     # /백업 으로 받은 파일로 복원
 
 - 대상 파일: stock_data.json, prob_roulette.json, alert_config.json, delete_log_config.json
   (없는 파일은 건너뛰어요)
@@ -13,6 +14,7 @@
   정말 덮어쓰려면 --force 를 붙이세요.
 """
 import argparse
+import json
 import os
 import sys
 
@@ -30,6 +32,7 @@ def main() -> int:
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description="기존 json 데이터를 Supabase 로 이전")
     ap.add_argument("--dir", default=here, help="json 파일들이 있는 폴더 (기본: 이 스크립트 폴더)")
+    ap.add_argument("--backup", help="/백업 명령어로 받은 JSON 파일 (지정하면 --dir 대신 이 파일을 읽어요)")
     ap.add_argument("--dry-run", action="store_true", help="DB에 쓰지 않고 옮길 내용만 보여줘요")
     ap.add_argument("--force", action="store_true", help="DB에 이미 데이터가 있어도 덮어써요")
     args = ap.parse_args()
@@ -41,12 +44,16 @@ def main() -> int:
         "alert": os.path.join(folder, "alert_config.json"),
         "dlog": os.path.join(folder, "delete_log_config.json"),
     }
-    print(f"읽는 폴더: {folder}")
-    for key, path in files.items():
-        print(f"  {os.path.basename(path)}: {'있음' if os.path.exists(path) else '없음(건너뜀)'}")
-
     store = db.Store(files=files)
-    store.load_local_files()
+    if args.backup:
+        print(f"읽는 백업 파일: {args.backup}")
+        with open(args.backup, encoding="utf-8") as f:
+            store.load_bundle(json.load(f))
+    else:
+        print(f"읽는 폴더: {folder}")
+        for key, path in files.items():
+            print(f"  {os.path.basename(path)}: {'있음' if os.path.exists(path) else '없음(건너뜀)'}")
+        store.load_local_files()
     rows = store.build_rows()
     print("\n옮길 행 수:")
     for table, items in rows.items():

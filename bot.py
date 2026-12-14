@@ -47,6 +47,7 @@ import re
 import signal
 import time
 from collections import OrderedDict
+from datetime import datetime, timedelta, timezone
 
 import aiohttp
 import discord
@@ -1052,6 +1053,9 @@ def tick_guild(g: dict) -> str:
         st["prev"] = st["price"]
         st["price"] = max(MIN_PRICE, int(round(st["price"] * (1 + change))))
         st["history"] = (st["history"] + [st["price"]])[-HISTORY_LEN:]
+    now = time.time()  # 마지막 변동 시각과 가격 기록 시각(그래프의 가로축용)
+    g["last_tick"] = now
+    g["tick_times"] = (list(g.get("tick_times") or []) + [now])[-HISTORY_LEN:]
     if event_text:
         g["last_event"] = event_text
     return event_text
@@ -1193,24 +1197,139 @@ async def stock_autocomplete(interaction: discord.Interaction, current: str):
     return [app_commands.Choice(name=n, value=n) for n in names]
 
 
+# ----- 주식목록 / 주식그래프 화면 -----
+KST = timezone(timedelta(hours=9))
+FONT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts", "NanumGothic.ttf")
+STOCK_EMBED_COLOR = discord.Color.from_rgb(248, 165, 194)
+
+
+def last_change_ts(g: dict) -> int:
+    """마지막으로 주가가 바뀐 시각(초). 아직 기록이 없으면 다음 변동 시각에서 거꾸로 계산해요."""
+    ts = g.get("last_tick")
+    if ts:
+        return int(ts)
+    nxt = stock_tick.next_iteration
+    if nxt is not None:
+        return int(nxt.timestamp() - STOCK_TICK_MINUTES * 60)
+    return int(time.time())
+
+
+def next_change_short() -> str:
+    nxt = stock_tick.next_iteration
+    if nxt is None:
+        return f"{STOCK_TICK_MINUTES}분마다 변동"
+    total = max(0, int((nxt - discord.utils.utcnow()).total_seconds()))
+    m, s = divmod(total, 60)
+    return f"다음 변동: {m}분 {s}초 후" if m else f"다음 변동: {s}초 후"
+
+
+def history_times(g: dict, n: int) -> list:
+    """가격 기록 n개에 해당하는 시각(초) 목록. 기록이 모자라면 변동 주기 간격으로 거꾸로 채워요."""
+    times = list(g.get("tick_times") or [])[-n:]
+    step = STOCK_TICK_MINUTES * 60
+    while len(times) < n:
+        times.insert(0, (times[0] if times else last_change_ts(g) + step) - step)
+    return times
+
+
 # 주식 시세 한눈에 보기: /주식목록
 @bot.tree.command(name="주식목록", description="모든 종목의 현재 주가를 봅니다")
 async def stock_list(interaction: discord.Interaction):
     data = load_stock_data()
     g = ensure_guild(data, interaction.guild_id)
     save_stock_data(data)
-    embed = discord.Embed(title="주식 시세", color=discord.Color.blue())
-    for name, st in g["stocks"].items():
+    ts = last_change_ts(g)
+    embed = discord.Embed(
+        description=f"주식 정보는 <t:{ts}:R> 변동됐어요. <t:{ts}:F>",
+        color=STOCK_EMBED_COLOR,
+    )
+    for i, (name, st) in enumerate(g["stocks"].items(), 1):
+        diff = st["price"] - st["prev"]
+        sign = "+" if diff > 0 else "-" if diff < 0 else " "
+        arrow = "▲" if diff > 0 else "▼" if diff < 0 else "-"
         embed.add_field(
-            name=name,
-            value=f"{fmt_won(st['price'])}\n{change_text(st)}\n{sparkline(st['history'][-12:])}",
+            name=f"`{i}` {name}",
+            value=f"```diff\n{sign}  {st['price']:,}\n{sign} {arrow} {abs(diff):,}\n```",
             inline=True,
         )
-    footer = stock_next_change_text()
+    footer = next_change_short()
     if g.get("last_event"):
-        footer += f" 최근 소식: {g['last_event']}"
+        footer += f" · 최근 소식: {g['last_event']}"
     embed.set_footer(text=footer)
     await interaction.response.send_message(embed=embed)
+
+
+def build_stock_graph_png(stocks: dict, g: dict) -> bytes:
+    """모든 종목의 최근 가격 흐름을 어두운 배경의 선 그래프(PNG)로 그려요."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib import dates as mdates
+    from matplotlib import font_manager
+    from matplotlib.ticker import FuncFormatter
+
+    font_prop = None
+    if os.path.exists(FONT_FILE):  # 서버에 한글 폰트가 없어도 글자가 깨지지 않게 폰트를 같이 올려 둬요
+        font_manager.fontManager.addfont(FONT_FILE)
+        font_prop = font_manager.FontProperties(fname=FONT_FILE)
+        plt.rcParams["font.family"] = font_prop.get_name()
+    plt.rcParams["axes.unicode_minus"] = False
+
+    bg, fg, grid = "#1e1e1e", "#9a9a9a", "#3a3a3a"
+    palette = ["#e06c75", "#f0a05c", "#f2cd5d", "#c8957a", "#7fc8a9", "#5fa8d3", "#8fa3a3",
+               "#a6d189", "#c79bd8", "#e78fb3", "#74c7ec", "#b4befe", "#fab387", "#94e2d5",
+               "#f38ba8", "#cba6f7", "#89dceb", "#f9e2af", "#a6e3a1", "#eba0ac"]
+    fig, ax = plt.subplots(figsize=(8.6, 5.2), dpi=110)
+    fig.patch.set_facecolor(bg)
+    ax.set_facecolor(bg)
+    all_prices = []
+    for i, (name, st) in enumerate(stocks.items()):
+        hist = st["history"]
+        times = [datetime.fromtimestamp(t, KST).replace(tzinfo=None) for t in history_times(g, len(hist))]
+        ax.plot(times, hist, color=palette[i % len(palette)], linewidth=1.8, label=name,
+                marker="o" if len(hist) < 3 else None, markersize=4)
+        all_prices.extend(hist)
+    if all_prices and max(all_prices) / max(1, min(all_prices)) > 8:
+        ax.set_yscale("log")  # 가격 차이가 너무 크면 싼 종목이 일직선이 되니 로그 눈금을 써요
+        ax.yaxis.set_minor_formatter(FuncFormatter(
+            lambda v, _: f"{v:,.0f}" if f"{int(round(v))}"[:1] in ("2", "5") else ""))
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
+    ax.xaxis.set_major_locator(mdates.AutoDateLocator(minticks=4, maxticks=8))
+    ax.grid(True, color=grid, linestyle=":", linewidth=0.8)
+    ax.tick_params(which="both", colors=fg, labelsize=8, length=0)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    legend = ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=min(5, max(1, len(stocks))),
+                       frameon=False, fontsize=8, handlelength=1.0)
+    for text in legend.get_texts():
+        text.set_color(fg)
+    fig.tight_layout()
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", facecolor=bg)
+    plt.close(fig)
+    return buf.getvalue()
+
+
+# 주식 그래프: /주식그래프
+@bot.tree.command(name="주식그래프", description="모든 종목의 최근 가격 흐름을 그래프로 봅니다")
+async def stock_graph(interaction: discord.Interaction):
+    g = ensure_guild(load_stock_data(), interaction.guild_id)
+    if not g["stocks"]:
+        await interaction.response.send_message("종목이 없어요.", ephemeral=True)
+        return
+    await interaction.response.defer()  # 그래프를 그리는 데 시간이 걸릴 수 있어서 먼저 응답
+    try:
+        png = await asyncio.to_thread(build_stock_graph_png, g["stocks"], g)
+    except Exception as e:
+        print(f"주식 그래프 생성 실패: {type(e).__name__}: {e}")
+        await interaction.followup.send("그래프를 만들지 못했어요. 잠시 후 다시 시도해주세요.")
+        return
+    await interaction.followup.send(
+        f"<t:{int(time.time())}:F> 기준 주식 그래프에요.",
+        file=discord.File(io.BytesIO(png), filename="stock_graph.png"),
+    )
 
 
 # 한 종목 자세히: /주가 종목
@@ -1544,6 +1663,41 @@ async def stock_reset(interaction: discord.Interaction, confirm: str):
     db.add_event(g, interaction.user.id, "reset", note="주식 게임 초기화")
     save_stock_data(data)
     await interaction.response.send_message("주식 게임을 처음 상태로 되돌렸어요. 모두의 돈과 주식이 초기화됐어요.")
+
+
+# 관리자: 데이터 백업 /백업  (이 서버의 주식 게임/설정을 JSON 파일로 받아요)
+@bot.tree.command(name="백업", description="이 서버의 데이터를 JSON 파일로 백업합니다 (관리자)")
+@app_commands.default_permissions(administrator=True)
+async def backup_cmd(interaction: discord.Interaction):
+    if interaction.guild_id is None:
+        await interaction.response.send_message("서버 안에서만 쓸 수 있어요.", ephemeral=True)
+        return
+    if not interaction.user.guild_permissions.administrator:
+        await interaction.response.send_message("관리자만 쓸 수 있어요.", ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True)
+    try:
+        await store.flush()  # 아직 DB에 못 보낸 변경분이 있으면 먼저 저장해요
+    except Exception as e:
+        print(f"백업 전 저장 중 오류: {type(e).__name__}: {e}")
+    bundle = store.export_guild(interaction.guild_id)
+    g = bundle["stock_data"]["guilds"].get(str(interaction.guild_id), {})
+    raw = json.dumps(bundle, ensure_ascii=False, indent=1).encode("utf-8")
+    name = f"backup_{interaction.guild_id}_{datetime.now(KST):%Y%m%d_%H%M%S}.json"
+    if store.local:
+        db_state = "로컬 파일 모드(Supabase 미연결)"
+    else:
+        db_state = "저장 완료" if store.is_synced() else "일부 저장 대기 중(자동으로 다시 시도해요)"
+    try:
+        await interaction.followup.send(
+            f"백업 파일이에요. 종목 {len(g.get('stocks', {}))}개, 유저 {len(g.get('players', {}))}명.\n"
+            f"DB 상태: {db_state}\n거래 기록(trade_log)은 DB에 따로 쌓여 있어서 이 파일에는 들어 있지 않아요.",
+            file=discord.File(io.BytesIO(raw), filename=name),
+            ephemeral=True,
+        )
+    except discord.HTTPException as e:
+        print(f"백업 파일 전송 실패: {e}")
+        await interaction.followup.send("백업 파일을 보내지 못했어요. (파일이 너무 클 수 있어요)", ephemeral=True)
 
 
 # 없는 !명령어(예: !ㅈㅅ)를 쳐도 오류 로그가 뜨지 않게 무시

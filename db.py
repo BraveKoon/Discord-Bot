@@ -593,6 +593,33 @@ class Store:
             if self.files.get(key):
                 self._local_last[self.files[key]] = json.dumps(obj, ensure_ascii=False, indent=indent)
 
+    def is_synced(self) -> bool:
+        """메모리의 변경분이 전부 저장돼 있으면 True. (불러오기 전이면 False)"""
+        return self.loaded and self._plan() is None
+
+    def export_guild(self, guild_id) -> dict:
+        """한 서버의 데이터를 백업용 dict 로 만들어요. (migrate_to_supabase.py --backup 으로 복원 가능)"""
+        gid = str(guild_id)
+        g = (self.stock.get("guilds") or {}).get(gid)
+        return {
+            "format": 1,
+            "exported_at": datetime.now(timezone.utc).isoformat(),
+            "guild_id": gid,
+            "stock_data": {"guilds": {gid: _copy(g)} if g else {}},
+            "prob_roulette": {k: _copy(v) for k, v in self.prob.items() if k.startswith(f"{gid}:")},
+            "alert_config": {gid: _copy(self.alert[gid])} if gid in self.alert else {},
+            "delete_log_config": {gid: self.dlog[gid]} if gid in self.dlog else {},
+        }
+
+    def load_bundle(self, bundle: dict) -> None:
+        """export_guild() 로 만든 백업 dict 를 메모리로 불러와요."""
+        self.stock = bundle.get("stock_data") or {"guilds": {}}
+        self.stock.setdefault("guilds", {})
+        self.prob = bundle.get("prob_roulette") or {}
+        self.alert = bundle.get("alert_config") or {}
+        self.dlog = bundle.get("delete_log_config") or {}
+        self.normalize_state()
+
     def count_remote_rows(self) -> dict:
         """마이그레이션 전에 DB에 이미 데이터가 있는지 확인해요. 실패하면 예외."""
         out = {}
