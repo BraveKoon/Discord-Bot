@@ -1200,7 +1200,7 @@ async def stock_autocomplete(interaction: discord.Interaction, current: str):
 # ----- 주식목록 / 주식그래프 화면 -----
 KST = timezone(timedelta(hours=9))
 FONT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts", "NanumGothic.ttf")
-STOCK_EMBED_COLOR = discord.Color.from_rgb(248, 165, 194)
+STOCK_EMBED_COLOR = discord.Color.from_rgb(128, 132, 142)  # 회색
 
 
 def last_change_ts(g: dict) -> int:
