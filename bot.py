@@ -1195,7 +1195,7 @@ def tick_guild(g: dict) -> str:
             st = stocks[who]
             pct = (st["price"] - st["prev"]) / st["prev"] * 100 if st["prev"] else 0.0
             up = kind == "호재"
-            phrase = random.choice(STOCK_NEWS[secs[who]][0 if up else 1])
+            phrase = random.choice(STOCK_NEWS.get(secs[who], STOCK_NEWS[NO_SECTOR])[0 if up else 1])
             text = f"{who}, {phrase} 주가가 {_size_word(pct)} {'오르고' if up else '내리고'} 있어요"
             if any(p != who for p in members.get(secs[who], [])):
                 text += f" (같은 {secs[who]} 업종도 영향)"
@@ -1817,6 +1817,44 @@ async def stock_remove(interaction: discord.Interaction, stock: str):
     del g["stocks"][stock]
     save_stock_data(data)
     await interaction.response.send_message(f"**{stock}** 종목을 상장폐지했어요. 보유자 {holders}명은 현재가로 정산했어요.")
+
+
+# 관리자: 업종 지정 /업종설정 종목 업종  (같은 업종끼리 같이 움직이고 업종 소식도 같이 받아요)
+AUTO_SECTOR = "자동"
+
+
+async def sector_autocomplete(interaction: discord.Interaction, current: str):
+    names = [AUTO_SECTOR] + [label for label, _ in SECTOR_KEYWORDS] + [NO_SECTOR]
+    return [app_commands.Choice(name=n, value=n) for n in names if current in n][:25]
+
+
+@bot.tree.command(name="업종설정", description="종목의 업종을 직접 정합니다 (관리자)")
+@app_commands.describe(stock="업종을 정할 종목", sector="업종 이름 (목록에서 고르거나 직접 입력 / 자동 = 이름으로 다시 판단 / 기타 = 업종 연동 없음)")
+@app_commands.autocomplete(stock=stock_autocomplete, sector=sector_autocomplete)
+@app_commands.default_permissions(administrator=True)
+async def stock_set_sector(interaction: discord.Interaction, stock: str, sector: app_commands.Range[str, 1, 12]):
+    data = load_stock_data()
+    g = ensure_guild(data, interaction.guild_id)
+    st = g["stocks"].get(stock)
+    if st is None:
+        await interaction.response.send_message(f"'{stock}' 종목이 없어요.", ephemeral=True)
+        return
+    sector = sector.strip()
+    if not sector:
+        await interaction.response.send_message("업종 이름을 입력해주세요.", ephemeral=True)
+        return
+    if sector == AUTO_SECTOR:
+        st.pop("sector", None)  # 이름 글자로 다시 판단
+    else:
+        st["sector"] = sector
+    now_sector = stock_sector(stock, st)
+    save_stock_data(data)
+    same = [n for n, x in g["stocks"].items() if n != stock and stock_sector(n, x) == now_sector] \
+        if now_sector != NO_SECTOR else []
+    note = (f"같은 업종: {', '.join(same)}" if same else
+            "같은 업종 종목이 없어서 업종 소식은 아직 안 나와요." if now_sector != NO_SECTOR
+            else "업종 연동 없이 혼자 움직여요.")
+    await interaction.response.send_message(f"**{stock}** 의 업종을 **{now_sector}** (으)로 정했어요. {note}")
 
 
 # 관리자: 전부 초기화 /주식초기화 확인:초기화
