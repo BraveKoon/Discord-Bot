@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>주식 도우미</title>
+<style>
+:root{--bg:#1e1f22;--card:#2b2d31;--line:#3f4147;--fg:#dcddde;--dim:#949ba4;--up:#e06c75;--down:#5fa8d3;--buy:#e06c75;--sell:#5fa8d3}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-size:14px}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+header h1{font-size:17px;margin:0;flex:1 1 auto}
+select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+button{cursor:pointer}
+a{color:inherit;text-decoration:none}
+main{max-width:1000px;margin:0 auto;padding:14px;display:grid;gap:14px}
+section{background:var(--card);border-radius:12px;padding:14px}
+h2{margin:0 0 10px;font-size:15px}
+.dim{color:var(--dim)}.small{font-size:12px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:500;font-size:12px}
+td.num,th.num{text-align:right;white-space:nowrap}
+.up{color:var(--up)}.down{color:var(--down)}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;white-space:nowrap;border:1px solid}
+.v-강한_매수,.v-매수{color:var(--buy);border-color:var(--buy)}
+.v-강한_매도,.v-매도{color:var(--sell);border-color:var(--sell)}
+.v-관망{color:var(--dim);border-color:var(--line)}
+.v-강한_매수{background:rgba(224,108,117,.18)}.v-강한_매도{background:rgba(95,168,211,.18)}
+ul.reasons{margin:4px 0 0;padding-left:16px;color:var(--dim);font-size:12px}
+ul.reasons li.p::marker{color:var(--up)}ul.reasons li.n::marker{color:var(--down)}
+.bar{height:6px;border-radius:3px;background:var(--line);position:relative;margin-top:4px;min-width:70px}
+.bar i{position:absolute;top:0;height:100%;border-radius:3px}
+.news li{padding:6px 0;border-bottom:1px solid var(--line);list-style:none}
+.news ul{margin:0;padding:0}
+.grid2{display:grid;gap:14px;grid-template-columns:1fr}
+@media(min-width:860px){.grid2{grid-template-columns:3fr 2fr}}
+footer{padding:6px 16px 28px;text-align:center}
+.nm{font-weight:600}
+@media(max-width:620px){.hide-s{display:none}td:first-child{min-width:84px}th,td{padding:8px 4px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>📈 주식 도우미</h1>
+  <select id="guild" aria-label="서버"></select>
+  <span id="clock" class="dim small"></span>
+  <a href="/dash/logout"><button type="button">나가기</button></a>
+</header>
+<main>
+  <section>
+    <h2>종목별 추천 <span class="dim small">점수 높은 순 · 30초마다 자동 갱신</span></h2>
+    <div style="overflow-x:auto"><table id="stocks"></table></div>
+  </section>
+  <div class="grid2">
+    <section>
+      <h2>내 포트폴리오 점검</h2>
+      <select id="player" aria-label="유저"></select>
+      <div id="pf" style="margin-top:10px" class="dim">유저를 고르면 가진 종목별로 팔지/보유할지 알려줘요.</div>
+    </section>
+    <section class="news">
+      <h2>최근 소식</h2>
+      <ul id="news"></ul>
+    </section>
+  </div>
+</main>
+<footer class="dim small">참고용이에요. 호재/악재는 터지기 전에는 알 수 없고, 수익을 보장하지 않아요.</footer>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let guild = "", data = null;
+const ICON = {"호재":"📈","악재":"📉","업종호재":"🌐","업종악재":"🌐","상승세":"↗️","하락세":"↘️"};
+
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (k === "class") e.className = v; else if (k === "text") e.textContent = v; else e.setAttribute(k, v);
+  }
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+}
+async function api(path) {
+  const r = await fetch(path, {credentials: "same-origin"});
+  if (r.status === 401) { location.href = "/dash/login"; throw new Error("login"); }
+  return r.json();
+}
+function spark(h, up) {
+  const w = 90, ht = 26, lo = Math.min(...h), hi = Math.max(...h), span = hi - lo || 1;
+  const pts = h.map((v, i) => `${(i / Math.max(1, h.length - 1) * w).toFixed(1)},${(ht - 2 - (v - lo) / span * (ht - 4)).toFixed(1)}`).join(" ");
+  const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg");
+  s.setAttribute("width", w); s.setAttribute("height", ht); s.setAttribute("viewBox", `0 0 ${w} ${ht}`);
+  const p = document.createElementNS(ns, "polyline");
+  p.setAttribute("points", pts); p.setAttribute("fill", "none"); p.setAttribute("stroke-width", "1.6");
+  p.setAttribute("stroke", up >= 0 ? "#e06c75" : "#5fa8d3"); s.append(p); return s;
+}
+function pctText(p) { return (p > 0 ? "+" : "") + p.toFixed(2) + "%"; }
+function ago(ts) {
+  const m = Math.max(0, Math.floor((Date.now() / 1000 - ts) / 60));
+  return m < 1 ? "방금" : m < 60 ? m + "분 전" : Math.floor(m / 60) + "시간 전";
+}
+function scoreBar(score) {
+  const bar = el("div", {class: "bar"}), i = el("i");
+  const w = Math.min(50, Math.abs(score) / 2);
+  i.style.width = w + "%"; i.style.left = score >= 0 ? "50%" : (50 - w) + "%";
+  i.style.background = score >= 0 ? "#e06c75" : "#5fa8d3"; bar.append(i); return bar;
+}
+function render() {
+  const t = $("stocks"); t.replaceChildren();
+  t.append(el("tr", null, el("th", {text: "종목"}), el("th", {class: "num", text: "현재가"}),
+    el("th", {class: "num hide-s", text: "흐름"}), el("th", {text: "판정"}), el("th", {text: "이유"})));
+  for (const s of data.stocks) {
+    const cls = s.diff > 0 ? "up" : s.diff < 0 ? "down" : "dim";
+    const reasons = el("ul", {class: "reasons"});
+    for (const r of s.reasons) reasons.append(el("li", {class: r.dir > 0 ? "p" : "n", text: r.text}));
+    if (!s.reasons.length) reasons.append(el("li", {text: "뚜렷한 신호가 없어요"}));
+    t.append(el("tr", null,
+      el("td", null, el("div", {class: "nm", text: s.name}), el("div", {class: "dim small", text: `${s.sector} · ±${s.vol}%`})),
+      el("td", {class: "num"}, el("div", {text: s.price_s}), el("div", {class: cls + " small", text: pctText(s.pct)})),
+      el("td", {class: "num hide-s"}, spark(s.history, s.diff)),
+      el("td", null, el("span", {class: "badge v-" + s.verdict.replace(" ", "_"), text: s.verdict}), scoreBar(s.score),
+        el("div", {class: "dim small", text: "점수 " + s.score})),
+      el("td", null, reasons)));
+  }
+  const n = $("news"); n.replaceChildren();
+  if (!data.news.length) n.append(el("li", {class: "dim", text: "아직 소식이 없어요."}));
+  for (const x of data.news) n.append(el("li", null, (ICON[x.kind] || "📰") + " ", el("span", {class: "dim small", text: ago(x.ts) + " "}), x.text));
+  const g = $("guild");
+  if (g.options.length !== data.guilds.length) {
+    g.replaceChildren(...data.guilds.map((x) => el("option", {value: x.id, text: x.name})));
+  }
+  g.value = guild; g.hidden = data.guilds.length < 2;
+  const p = $("player"), cur = p.value;
+  p.replaceChildren(el("option", {value: "", text: "유저 선택"}),
+    ...data.players.map((x, i) => el("option", {value: x.id, text: `${i + 1}위 ${x.name} (${x.assets}원)`})));
+  p.value = cur;
+}
+function tick() {
+  if (!data) return;
+  const left = data.next_tick ? Math.max(0, Math.round(data.next_tick - Date.now() / 1000)) : null;
+  $("clock").textContent = (data.last_tick ? "최근 변동 " + ago(data.last_tick) : "") +
+    (left == null ? "" : ` · 다음 변동 ${Math.floor(left / 60)}분 ${left % 60}초 후`);
+}
+async function load() {
+  try {
+    const d = await api("/dash/api/data" + (guild ? "?guild=" + encodeURIComponent(guild) : ""));
+    if (d.error) { $("stocks").replaceChildren(el("tr", null, el("td", {text: d.error}))); return; }
+    data = d; guild = d.guild; render(); tick();
+    if ($("player").value) loadPf();
+  } catch (e) { if (e.message !== "login") console.error(e); }
+}
+async function loadPf() {
+  const u = $("player").value, box = $("pf");
+  if (!u) { box.className = "dim"; box.textContent = "유저를 고르면 가진 종목별로 팔지/보유할지 알려줘요."; return; }
+  const d = await api(`/dash/api/portfolio?guild=${encodeURIComponent(guild)}&user=${encodeURIComponent(u)}`);
+  box.className = ""; box.replaceChildren();
+  if (d.error) { box.textContent = d.error; return; }
+  box.append(el("div", null, el("b", {text: d.name}), ` · 현금 ${d.cash}원 · 총 자산 ${d.total}원`));
+  if (!d.holdings.length) box.append(el("div", {class: "dim", text: "가진 주식이 없어요."}));
+  for (const h of d.holdings) {
+    box.append(el("div", {style: "padding:8px 0;border-top:1px solid var(--line);margin-top:8px"},
+      el("div", null, el("span", {class: "nm", text: h.name + " "}), el("span", {class: "badge v-" + h.verdict.replace(" ", "_"), text: h.verdict})),
+      el("div", {class: "small dim", text: `${h.qty}주 · 평단 ${h.avg} · 현재 ${h.price} · 비중 ${h.weight}%`}),
+      el("div", {class: "small " + (h.pnl >= 0 ? "up" : "down"), text: "손익 " + pctText(h.pnl)}),
+      el("div", {class: "small", text: h.advice})));
+  }
+}
+$("guild").addEventListener("change", (e) => { guild = e.target.value; $("player").value = ""; $("pf").textContent = ""; load(); });
+$("player").addEventListener("change", loadPf);
+load(); setInterval(load, 30000); setInterval(tick, 1000);
+</script>
+</body>
+</html>

@@ -9,6 +9,9 @@ from threading import Thread
 import os
 
 app = Flask(__name__)
+import webapp  # 주식 추천 웹사이트 (SITE_PASSWORD 가 있을 때만 켜져요)
+
+webapp.register(app)
 
 
 @app.route("/")
@@ -1370,6 +1373,29 @@ def next_change_short() -> str:
     total = max(0, int((nxt - discord.utils.utcnow()).total_seconds()))
     m, s = divmod(total, 60)
     return f"다음 변동: {m}분 {s}초 후" if m else f"다음 변동: {s}초 후"
+
+
+def _web_guild_name(gid) -> str:
+    g = bot.get_guild(int(gid)) if str(gid).isdigit() else None
+    return g.name if g else f"서버 {str(gid)[-4:]}"
+
+
+def _web_member_name(gid, uid) -> str:
+    g = bot.get_guild(int(gid)) if str(gid).isdigit() else None
+    m = g.get_member(int(uid)) if g and str(uid).isdigit() else None
+    return m.display_name if m else f"유저 {str(uid)[-4:]}"
+
+
+def _web_next_tick():
+    nxt = stock_tick.next_iteration
+    return nxt.timestamp() if nxt is not None else None
+
+
+webapp.set_context(
+    get_stock=load_stock_data, guild_name=_web_guild_name, member_name=_web_member_name,
+    next_tick_ts=_web_next_tick, sector_of=lambda name, st: stock_sector(name, st),
+    tick_minutes=STOCK_TICK_MINUTES,
+)
 
 
 def history_times(g: dict, n: int) -> list:
