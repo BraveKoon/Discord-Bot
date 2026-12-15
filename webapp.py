@@ -44,7 +44,16 @@ def _oauth_on() -> bool:
 
 
 def _base_url() -> str:
-    return (os.environ.get("SITE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").rstrip("/")
+    """사이트 주소. Render 에서는 항상 https:// 로 맞춰요 (http 로 적어도, 스킴을 빼도 https 로 보정)."""
+    u = (os.environ.get("SITE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
+    if not u:
+        return ""
+    if "://" not in u:
+        u = "https://" + u
+    local = re.match(r"^http://(localhost|127\.0\.0\.1)(:|/|$)", u)
+    if u.startswith("http://") and not local:
+        u = "https://" + u[len("http://"):]
+    return u
 
 
 def _redirect_uri() -> str:
@@ -67,6 +76,10 @@ def register(app) -> None:
     secret = os.environ.get("SITE_SECRET") or hashlib.sha256(
         ("site:" + pw + ":" + os.environ.get("DISCORD_CLIENT_SECRET", "") + ":" + os.environ.get("DISCORD_TOKEN", "")).encode()
     ).hexdigest()
+    # Render 같은 리버스 프록시 뒤에서는 X-Forwarded-Proto/Host 를 믿어야 https 주소가 유지돼요
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    app.config["PREFERRED_URL_SCHEME"] = "https"
     app.secret_key = secret  # 비밀번호/시크릿이 바뀌면 이전 로그인은 모두 풀려요
     app.config.update(
         SESSION_COOKIE_HTTPONLY=True,
@@ -115,6 +128,7 @@ def _headers(resp):
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["Content-Security-Policy"] = "upgrade-insecure-requests"  # 혹시 http 주소가 섞여도 https 로 올려요
     return resp
 
 
