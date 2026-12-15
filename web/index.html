@@ -436,17 +436,17 @@ $("dCancel").onclick = () => { $("dlg").close(); dlgStock = ""; };
 $("go").onclick = doTrade;
 
 /* ---------- 추천 거래 (여러 건) ---------- */
-let reco = null, recoPct = 50, recoRes = null;
+let reco = null, recoPct = 50, recoRes = null, recoMode = "all"; // all | sell | buy
 function buildReco() {
   reco = null;
   if (!canTrade() || !pf) return;
   const rows = []; let proceeds = 0n;
-  for (const h of pf.holdings) {
+  for (const h of (recoMode === "buy" ? [] : pf.holdings)) {
     const st = stockOf(h.name); if (!st || st.score > -15) continue;
     const q = BigInt(h.qty_raw); proceeds += q * BigInt(st.price);
     rows.push({name: h.name, side: "sell", price: st.price, qty: q.toString(), on: q > 0n, score: st.score, verdict: st.verdict});
   }
-  const buys = data.stocks.filter((x) => x.score >= 15 && !rows.some((r) => r.name === x.name));
+  const buys = recoMode === "sell" ? [] : data.stocks.filter((x) => x.score >= 15 && !rows.some((r) => r.name === x.name));
   const sum = buys.reduce((a, x) => a + x.score, 0);
   const budget = (BigInt(pf.cash_raw) + proceeds) * BigInt(recoPct) / 100n;
   for (const st of buys) {
@@ -479,11 +479,14 @@ function renderReco() {
   if (!canTrade()) { box.append(el("div", {class: "empty"}, isMe() ? "디스코드에서 /내주식 으로 게임을 시작하면 쓸 수 있어요." : el("a", {href: "/dash/oauth/start", text: "디스코드로 로그인"}), isMe() ? null : " 하면 쓸 수 있어요.")); return; }
   if (!pf) { box.append(el("div", {class: "empty", text: "자산을 불러오는 중..."})); return; }
   if (recoRes) box.append(recoRes);
-  const chips = el("div", {class: "chips wrap"}, el("span", {class: "dim small lbl", text: "매수에 쓸 돈의 비율 (현금 + 매도 대금 기준)"}));
+  const modes = el("div", {class: "chips wrap"});
+  for (const [v, label] of [["all", "전체"], ["sell", "매도만"], ["buy", "매수만"]]) { const b = el("button", {type: "button", class: "chip" + (recoMode === v ? " on" : ""), text: label}); b.onclick = () => { recoMode = v; recoRes = null; buildReco(); renderReco(); }; modes.append(b); }
+  box.append(modes);
+  const chips = el("div", {class: "chips wrap"}, el("span", {class: "dim small lbl", text: recoMode === "buy" ? "매수에 쓸 돈의 비율 (현금 기준)" : "매수에 쓸 돈의 비율 (현금 + 매도 대금 기준)"}));
   for (const v of [25, 50, 75, 100]) { const b = el("button", {type: "button", class: "chip" + (recoPct === v ? " on" : ""), text: v + "%"}); b.onclick = () => { recoPct = v; recoRes = null; buildReco(); renderReco(); }; chips.append(b); }
   const rf = el("button", {type: "button", class: "chip", text: "다시 계산"}); rf.onclick = () => { recoRes = null; buildReco(); renderReco(); }; chips.append(rf);
-  box.append(chips);
-  if (!reco.length) { box.append(el("div", {class: "empty", text: "지금은 사거나 팔 만한 추천이 없어요. (매수/매도 판정 종목이 없어요)"})); return; }
+  if (recoMode !== "sell") box.append(chips);
+  if (!reco.length) { box.append(el("div", {class: "empty", text: recoMode === "sell" ? "지금 팔 만한 보유 종목이 없어요." : recoMode === "buy" ? "지금 살 만한 추천 종목이 없어요." : "지금은 사거나 팔 만한 추천이 없어요. (매수/매도 판정 종목이 없어요)"})); return; }
   const sums = el("div", {class: "sumbar"}), go = el("button", {type: "button", class: "bigbtn", style: "background:var(--brand)"});
   const refresh = () => {
     const tt = recoTotals(); sums.replaceChildren(
