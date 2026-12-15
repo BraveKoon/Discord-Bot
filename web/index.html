@@ -37,6 +37,13 @@ ul.reasons li.p::marker{color:var(--up)}ul.reasons li.n::marker{color:var(--down
 .grid2{display:grid;gap:14px;grid-template-columns:1fr}
 @media(min-width:860px){.grid2{grid-template-columns:3fr 2fr}}
 @media(min-width:1500px){.grid2{grid-template-columns:2fr 1fr}}
+#tabMarket{display:grid;gap:14px}[hidden]{display:none!important}
+nav{display:flex;gap:6px}nav button.on{background:#5865f2;border-color:#5865f2;color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.chips button{font-size:13px;border-radius:999px;padding:4px 12px}
+.chips button.on{background:#5865f2;border-color:#5865f2;color:#fff}
+.chips button.b.on{background:var(--buy);border-color:var(--buy)}.chips button.s.on{background:var(--sell);border-color:var(--sell)}
+.rq{width:90px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px;text-align:right}
+.res li{list-style:none;padding:4px 0;border-bottom:1px solid var(--line)}.res ul{margin:8px 0 0;padding:0}
 dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(380px,92vw)}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 .tbtn{font-size:12px;padding:3px 10px;margin:6px 4px 0 0;border-radius:999px}
@@ -56,14 +63,17 @@ footer{padding:6px 16px 28px;text-align:center}
 <body>
 <header>
   <h1>📈 주식 도우미</h1>
+  <nav id="tabs"><button type="button" data-tab="market">시세·추천</button><button type="button" data-tab="reco" id="tabRecoBtn">추천 거래</button></nav>
   <select id="guild" aria-label="서버"></select>
   <span id="who" class="small"></span>
   <span id="clock" class="dim small"></span>
   <a href="/dash/logout"><button type="button">나가기</button></a>
 </header>
 <main>
+<div id="tabMarket">
   <section>
     <h2>종목별 추천 <span class="dim small">점수 높은 순 · 30초마다 자동 갱신</span></h2>
+    <div id="filters" class="chips"></div>
     <div style="overflow-x:auto"><table id="stocks"></table></div>
   </section>
   <div class="grid2">
@@ -78,6 +88,13 @@ footer{padding:6px 16px 28px;text-align:center}
       <ul id="news"></ul>
     </section>
   </div>
+</div>
+<div id="tabReco" hidden>
+  <section>
+    <h2>추천 거래 <span class="dim small">추천대로 여러 종목을 한 번에 사고팔아요. 수량은 고칠 수 있어요.</span></h2>
+    <div id="recoBody" class="dim">불러오는 중...</div>
+  </section>
+</div>
 </main>
 <dialog id="dlg">
   <h2 id="dTitle" style="margin:0 0 8px"></h2>
@@ -95,7 +112,8 @@ footer{padding:6px 16px 28px;text-align:center}
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
-let guild = "", data = null;
+let guild = "", data = null, flt = "all";
+const GROUP = (v) => v.includes("매수") ? "buy" : v.includes("매도") ? "sell" : "hold";
 const ICON = {"호재":"📈","악재":"📉","업종호재":"🌐","업종악재":"🌐","상승세":"↗️","하락세":"↘️"};
 
 function el(tag, props, ...kids) {
@@ -169,6 +187,113 @@ $("dMax").onclick = () => { $("qty").value = maxQty().toString(); updateDlg(); }
 $("dHalf").onclick = () => { $("qty").value = (maxQty() / 2n).toString(); updateDlg(); };
 $("dCancel").onclick = () => { $("dlg").close(); dlgStock = ""; };
 $("go").onclick = doTrade;
+function showTab(name) {
+  $("tabMarket").hidden = name !== "market"; $("tabReco").hidden = name !== "reco";
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
+  if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+  if (name === "reco") openReco();
+}
+document.querySelectorAll("#tabs button").forEach((b) => b.onclick = () => showTab(b.dataset.tab));
+
+let reco = null, recoPct = 50, recoRes = null;
+const canReco = () => data && data.auth.kind === "discord" && data.auth.trade && data.me && data.me.in_game;
+async function openReco() {
+  recoRes = null;
+  if (canReco() && !pf) await loadPf();
+  buildReco(); renderReco();
+}
+function buildReco() {
+  reco = null;
+  if (!canReco() || !pf) return;
+  const byName = Object.fromEntries(data.stocks.map((x) => [x.name, x]));
+  const rows = []; let proceeds = 0n;
+  for (const h of pf.holdings) {
+    const st = byName[h.name]; if (!st || st.score > -15) continue;
+    const q = BigInt(h.qty_raw); proceeds += q * BigInt(st.price);
+    rows.push({name: h.name, side: "sell", price: st.price, qty: q.toString(), on: q > 0n, score: st.score, verdict: st.verdict});
+  }
+  const buys = data.stocks.filter((x) => x.score >= 15 && !rows.some((r) => r.name === x.name));
+  const sum = buys.reduce((a, x) => a + x.score, 0);
+  const budget = (BigInt(pf.cash_raw) + proceeds) * BigInt(recoPct) / 100n;
+  for (const st of buys) {
+    const q = sum ? (budget * BigInt(st.score) / BigInt(sum)) / BigInt(st.price) : 0n;
+    rows.push({name: st.name, side: "buy", price: st.price, qty: q.toString(), on: q > 0n, score: st.score, verdict: st.verdict});
+  }
+  reco = rows;
+}
+function recoTotals() {
+  let sell = 0n, buy = 0n, n = 0, bad = false;
+  for (const r of reco) {
+    if (!r.on) continue;
+    const q = /^[0-9]{1,20}$/.test(r.qty) ? BigInt(r.qty) : 0n;
+    if (q < 1n) { bad = true; continue; }
+    if (r.side === "sell") { if (q > held(r.name)) bad = true; sell += q * BigInt(r.price); } else buy += q * BigInt(r.price);
+    n++;
+  }
+  return {sell, buy, n, bad, after: BigInt(pf.cash_raw) + sell - buy};
+}
+function renderReco() {
+  const box = $("recoBody"); box.className = ""; box.replaceChildren();
+  if (!data) return;
+  if (!canReco()) { box.className = "dim"; box.textContent = data.auth.kind === "discord" ? "디스코드에서 /내주식 으로 게임을 시작하면 쓸 수 있어요." : "디스코드로 로그인하면 쓸 수 있어요."; return; }
+  if (!pf) { box.className = "dim"; box.textContent = "자산을 불러오는 중..."; return; }
+  const pctBar = el("div", {class: "chips"}, el("span", {class: "dim small", text: "매수에 쓸 비율 (현금 + 매도 대금 기준) "}));
+  for (const v of [25, 50, 75, 100]) {
+    const b = el("button", {type: "button", class: recoPct === v ? "on" : "", text: v + "%"});
+    b.onclick = () => { recoPct = v; buildReco(); renderReco(); }; pctBar.append(b);
+  }
+  const rf = el("button", {type: "button", text: "추천 다시 계산"}); rf.onclick = () => { recoRes = null; buildReco(); renderReco(); }; pctBar.append(rf);
+  box.append(pctBar);
+  if (!reco.length) { box.append(el("div", {class: "dim", text: "지금은 사거나 팔 만한 추천이 없어요. (매수/매도 판정 종목 없음)"})); return; }
+  const t = el("table"); t.append(el("tr", null, el("th", {text: ""}), el("th", {text: "종목"}), el("th", {text: "구분"}),
+    el("th", {class: "num", text: "현재가"}), el("th", {class: "num", text: "수량"}), el("th", {class: "num", text: "금액"})));
+  const sums = el("div", {style: "margin-top:12px"}), go = el("button", {type: "button", id: "recoGo", style: "margin-top:10px;padding:9px 14px;background:#5865f2;border:0;color:#fff"});
+  const refreshSums = () => {
+    const tt = recoTotals(); sums.replaceChildren(
+      el("div", {class: "row"}, el("span", {class: "dim", text: "매도 합계"}), el("span", {text: fmtBig(tt.sell) + "원"})),
+      el("div", {class: "row"}, el("span", {class: "dim", text: "매수 합계"}), el("span", {text: fmtBig(tt.buy) + "원"})),
+      el("div", {class: "row"}, el("span", {class: "dim", text: "거래 후 현금"}), el("b", {class: tt.after < 0n ? "err" : "", text: (tt.after < 0n ? "-" : "") + fmtBig(tt.after < 0n ? -tt.after : tt.after) + "원"})));
+    const okay = tt.n > 0 && !tt.bad && tt.after >= 0n && !busy;
+    go.disabled = !okay; go.textContent = `선택한 ${tt.n}건 실행`;
+    if (tt.after < 0n) sums.append(el("div", {class: "small err", text: "돈이 모자라요. 수량을 줄이거나 체크를 해제해주세요."}));
+    if (tt.bad) sums.append(el("div", {class: "small err", text: "수량을 확인해주세요. (0이거나 보유 수량보다 많아요)"}));
+  };
+  for (const r of reco) {
+    const cb = el("input", {type: "checkbox"}); cb.checked = r.on; cb.onchange = () => { r.on = cb.checked; refreshSums(); };
+    const amt = el("td", {class: "num"}), q = el("input", {class: "rq", inputmode: "numeric", value: r.qty});
+    const upd = () => { const ok = /^[0-9]{1,20}$/.test(r.qty); amt.textContent = ok ? fmtBig(BigInt(r.qty) * BigInt(r.price)) : "-"; };
+    q.oninput = () => { r.qty = q.value.trim(); upd(); refreshSums(); }; upd();
+    t.append(el("tr", null, el("td", null, cb),
+      el("td", null, el("div", {class: "nm", text: r.name}), el("div", {class: "dim small", text: `${r.verdict} · 점수 ${r.score}`})),
+      el("td", null, el("span", {class: "badge " + (r.side === "buy" ? "v-매수" : "v-매도"), text: r.side === "buy" ? "사기" : "팔기"})),
+      el("td", {class: "num", text: fmtBig(BigInt(r.price))}), el("td", {class: "num"}, q), amt));
+  }
+  go.onclick = async () => {
+    const tt = recoTotals(); const sellN = reco.filter((r) => r.on && r.side === "sell").length, buyN = reco.filter((r) => r.on && r.side === "buy").length;
+    if (!confirm(`매도 ${sellN}건, 매수 ${buyN}건을 실행할까요?\n(매도 ${fmtBig(tt.sell)}원 / 매수 ${fmtBig(tt.buy)}원)`)) return;
+    await runReco();
+  };
+  box.append(el("div", {style: "overflow-x:auto"}, t), sums, go); refreshSums();
+  if (recoRes) box.append(recoRes);
+}
+async function runReco() {
+  const orders = reco.filter((r) => r.on).map((r) => ({stock: r.name, side: r.side, qty: r.qty, price: r.price}));
+  busy = true; renderReco();
+  let out;
+  try {
+    const r = await fetch("/dash/api/trade_batch", {method: "POST", credentials: "same-origin",
+      headers: {"Content-Type": "application/json", "X-CSRF-Token": data.auth.csrf}, body: JSON.stringify({guild, orders})});
+    if (r.status === 401) { location.href = "/dash/login"; return; }
+    const d = await r.json();
+    if (!r.ok) out = el("div", {class: "err small", style: "margin-top:10px", text: d.error || "실패했어요."});
+    else {
+      const ul = el("ul");
+      for (const x of d.results) ul.append(el("li", {class: x.ok ? "ok" : "err", text: `${x.ok ? "✅" : "❌"} ${x.stock} ${x.side === "buy" ? "사기" : "팔기"}: ${x.ok ? x.message : x.error}`}));
+      out = el("div", {class: "res", style: "margin-top:10px"}, el("b", {text: `${d.done}/${d.total}건 완료`}), ul);
+    }
+  } catch (e) { out = el("div", {class: "err small", text: "연결에 실패했어요."}); }
+  busy = false; await load(); buildReco(); recoRes = out; renderReco();
+}
 function spark(h, up) {
   const w = 90, ht = 26, lo = Math.min(...h), hi = Math.max(...h), span = hi - lo || 1;
   const pts = h.map((v, i) => `${(i / Math.max(1, h.length - 1) * w).toFixed(1)},${(ht - 2 - (v - lo) / span * (ht - 4)).toFixed(1)}`).join(" ");
@@ -193,7 +318,16 @@ function render() {
   const t = $("stocks"); t.replaceChildren();
   t.append(el("tr", null, el("th", {text: "종목"}), el("th", {class: "num", text: "현재가"}),
     el("th", {class: "num hide-s", text: "흐름"}), el("th", {text: "판정"}), el("th", {text: "이유"})));
-  for (const s of data.stocks) {
+  const cnt = {all: data.stocks.length, buy: 0, sell: 0, hold: 0};
+  for (const x of data.stocks) cnt[GROUP(x.verdict)]++;
+  const fb = $("filters"); fb.replaceChildren();
+  for (const [k, label, c] of [["all", "전체", ""], ["buy", "매수 타이밍", "b"], ["sell", "매도 타이밍", "s"], ["hold", "관망", ""]]) {
+    const b = el("button", {type: "button", class: (c + (flt === k ? " on" : "")).trim(), text: `${label} ${cnt[k]}`});
+    b.onclick = () => { flt = k; render(); }; fb.append(b);
+  }
+  const shown = data.stocks.filter((x) => flt === "all" || GROUP(x.verdict) === flt);
+  if (!shown.length) t.append(el("tr", null, el("td", {class: "dim", colspan: "5", text: "해당하는 종목이 없어요."})));
+  for (const s of shown) {
     const cls = s.diff > 0 ? "up" : s.diff < 0 ? "down" : "dim";
     const reasons = el("ul", {class: "reasons"});
     for (const r of s.reasons) reasons.append(el("li", {class: r.dir > 0 ? "p" : "n", text: r.text}));
@@ -246,6 +380,7 @@ async function load() {
     data = d; guild = d.guild; render(); tick();
     if (d.auth.kind === "discord" || $("player").value) await loadPf();
     updateDlg();
+    if (!$("tabReco").hidden && reco && !(document.activeElement && document.activeElement.classList.contains("rq"))) { for (const r of reco) { const st = data.stocks.find((x) => x.name === r.name); if (st) r.price = st.price; } renderReco(); }
   } catch (e) { if (e.message !== "login") console.error(e); }
 }
 async function loadPf() {
@@ -267,7 +402,7 @@ async function loadPf() {
 }
 $("guild").addEventListener("change", (e) => { guild = e.target.value; $("player").value = ""; $("pf").textContent = ""; load(); });
 $("player").addEventListener("change", loadPf);
-load(); setInterval(load, 30000); setInterval(tick, 1000);
+load().then(() => { if (location.hash === "#reco") showTab("reco"); else showTab("market"); }); setInterval(load, 30000); setInterval(tick, 1000);
 </script>
 </body>
 </html>

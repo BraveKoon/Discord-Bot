@@ -431,3 +431,54 @@ def api_trade():
         print(f"웹 거래 실패: {type(e).__name__}")
         return jsonify(error="지금은 거래할 수 없어요. 잠시 뒤에 다시 해주세요."), 503
     return jsonify(payload), status
+
+
+def _check_order(o) -> str:
+    """주문 하나의 모양을 확인해요. 문제가 있으면 안내 문장, 괜찮으면 빈 글자."""
+    if not isinstance(o, dict):
+        return "요청이 올바르지 않아요."
+    stock, side, qty, price = o.get("stock"), o.get("side"), str(o.get("qty") or ""), o.get("price")
+    if side not in ("buy", "sell") or not isinstance(stock, str) or not 0 < len(stock) <= 60:
+        return "요청이 올바르지 않아요."
+    if not qty.isdigit() or not 0 < len(qty) <= 20 or int(qty) < 1:
+        return "수량은 1 이상의 숫자로 입력해주세요."
+    if isinstance(price, bool) or not isinstance(price, int) or price < 1:
+        return "요청이 올바르지 않아요."
+    return ""
+
+
+MAX_BATCH = 20
+
+
+@bp.route("/api/trade_batch", methods=["POST"])
+def api_trade_batch():
+    if not _authed():
+        abort(401)
+    uid = _uid()
+    if not uid or not CTX.get("trade_batch"):
+        return jsonify(error="디스코드로 로그인해야 거래할 수 있어요."), 403
+    token = request.headers.get("X-CSRF-Token", "")
+    if not token or not hmac.compare_digest(token.encode(), (session.get("csrf") or "").encode()):
+        return jsonify(error="요청이 올바르지 않아요. 페이지를 새로고침 해주세요."), 403
+    body = request.get_json(silent=True)
+    orders, gid = (body or {}).get("orders"), str((body or {}).get("guild") or "")
+    if not isinstance(orders, list) or not 1 <= len(orders) <= MAX_BATCH:
+        return jsonify(error=f"한 번에 1~{MAX_BATCH}개까지만 거래할 수 있어요."), 400
+    for o in orders:
+        err = _check_order(o)
+        if err:
+            return jsonify(error=err), 400
+    if len({o["stock"] for o in orders}) != len(orders):
+        return jsonify(error="같은 종목은 한 번에 하나만 거래할 수 있어요."), 400
+    data = CTX["get_stock"]()
+    if gid not in _visible_guilds(data):
+        return jsonify(error="이 서버에서는 거래할 수 없어요."), 403
+    if _trade_limited(uid):
+        return jsonify(error="너무 빨리 누르고 있어요. 잠시 뒤에 다시 해주세요."), 429
+    clean = [{"stock": o["stock"], "side": o["side"], "qty": int(str(o["qty"])), "price": o["price"]} for o in orders]
+    try:
+        status, payload = CTX["trade_batch"](gid, uid, clean)
+    except Exception as e:
+        print(f"웹 일괄 거래 실패: {type(e).__name__}")
+        return jsonify(error="지금은 거래할 수 없어요. 잠시 뒤에 다시 해주세요."), 503
+    return jsonify(payload), status

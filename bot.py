@@ -1412,6 +1412,43 @@ async def _web_trade_async(gid, uid, stock, side, qty, expect):
     return 200, {"message": msg.replace("**", "").replace("`", "")}
 
 
+async def _web_trade_batch_async(gid, uid, orders):
+    """여러 거래를 한 번에 처리해요. 매도를 먼저, 그다음 매수. 각 주문은 따로 성공/실패하고, 저장은 한 번만 해요."""
+    if not store.loaded:
+        return 503, {"error": "데이터를 아직 불러오는 중이에요. 잠시 뒤에 다시 해주세요."}
+    data = load_stock_data()
+    g = data.get("guilds", {}).get(str(gid))
+    if g is None:
+        return 404, {"error": "서버를 찾을 수 없어요."}
+    if str(uid) not in g["players"]:
+        return 404, {"error": "아직 주식 게임에 참여하지 않았어요. 디스코드에서 `/내주식`을 먼저 써보세요."}
+    results, done = [], 0
+    for o in sorted(orders, key=lambda x: x["side"] != "sell"):  # sell 먼저
+        st = g["stocks"].get(o["stock"])
+        r = {"stock": o["stock"], "side": o["side"]}
+        if st is None:
+            r.update(ok=False, error="종목이 없어요.")
+        elif st["price"] != o["price"]:
+            r.update(ok=False, error=f"가격이 바뀌었어요 (새 가격 {st['price']:,}원). 건너뛰었어요.")
+        else:
+            ok, msg = (do_buy if o["side"] == "buy" else do_sell)(g, int(uid), o["stock"], o["qty"])
+            msg = msg.replace("**", "").replace("`", "")
+            if ok:
+                done += 1
+                r.update(ok=True, message=msg.split("\n")[0])
+            else:
+                r.update(ok=False, error=msg)
+        results.append(r)
+    if done:
+        save_stock_data(data)
+    return 200, {"results": results, "done": done, "total": len(results)}
+
+
+def _web_trade_batch(gid, uid, orders):
+    fut = asyncio.run_coroutine_threadsafe(_web_trade_batch_async(gid, uid, orders), bot.loop)
+    return fut.result(timeout=20)
+
+
 def _web_trade(gid, uid, stock, side, qty, expect):
     fut = asyncio.run_coroutine_threadsafe(_web_trade_async(gid, uid, stock, side, qty, expect), bot.loop)
     return fut.result(timeout=15)
@@ -1423,7 +1460,7 @@ def _web_is_member(gid, uid) -> bool:
 
 
 webapp.set_context(
-    trade=_web_trade, is_member=_web_is_member, client_id=lambda: bot.user.id if bot.user else None,
+    trade=_web_trade, trade_batch=_web_trade_batch, is_member=_web_is_member, client_id=lambda: bot.user.id if bot.user else None,
     get_stock=load_stock_data, guild_name=_web_guild_name, member_name=_web_member_name,
     next_tick_ts=_web_next_tick, sector_of=lambda name, st: stock_sector(name, st),
     tick_minutes=STOCK_TICK_MINUTES,
