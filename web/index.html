@@ -37,6 +37,17 @@ ul.reasons li.p::marker{color:var(--up)}ul.reasons li.n::marker{color:var(--down
 .grid2{display:grid;gap:14px;grid-template-columns:1fr}
 @media(min-width:860px){.grid2{grid-template-columns:3fr 2fr}}
 @media(min-width:1500px){.grid2{grid-template-columns:2fr 1fr}}
+dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(380px,92vw)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+.tbtn{font-size:12px;padding:3px 10px;margin:6px 4px 0 0;border-radius:999px}
+.tbtn.b{border-color:var(--buy);color:var(--buy)}.tbtn.s{border-color:var(--sell);color:var(--sell)}
+.tbtn:disabled{opacity:.35;cursor:not-allowed}
+.row{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+#qty{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin:8px 0}
+.ok{color:#a6d189}.err{color:#f38ba8}
+.dlgbtns{display:flex;gap:8px;margin-top:12px}.dlgbtns button{flex:1;padding:9px}
+#go.b{background:var(--buy);border-color:var(--buy);color:#fff}#go.s{background:var(--sell);border-color:var(--sell);color:#fff}
+#go:disabled{opacity:.4;cursor:not-allowed}
 footer{padding:6px 16px 28px;text-align:center}
 .nm{font-weight:600}
 @media(max-width:620px){.hide-s{display:none}td:first-child{min-width:84px}th,td{padding:8px 4px}}
@@ -68,6 +79,18 @@ footer{padding:6px 16px 28px;text-align:center}
     </section>
   </div>
 </main>
+<dialog id="dlg">
+  <h2 id="dTitle" style="margin:0 0 8px"></h2>
+  <div class="row"><span class="dim">현재가</span><b id="dPrice"></b></div>
+  <div class="row"><span class="dim" id="dHaveL"></span><span id="dHave"></span></div>
+  <input id="qty" inputmode="numeric" autocomplete="off" placeholder="수량">
+  <div style="display:flex;gap:6px"><button type="button" id="dMax" class="small">최대</button>
+    <button type="button" id="dHalf" class="small">절반</button></div>
+  <div class="row" style="margin-top:8px"><span class="dim">합계</span><b id="dTotal">-</b></div>
+  <div id="dNote" class="small dim" style="min-height:18px"></div>
+  <div id="dMsg" class="small" style="min-height:18px;margin-top:4px"></div>
+  <div class="dlgbtns"><button type="button" id="dCancel">닫기</button><button type="button" id="go">확인</button></div>
+</dialog>
 <footer class="dim small">참고용이에요. 호재/악재는 터지기 전에는 알 수 없고, 수익을 보장하지 않아요.</footer>
 <script>
 "use strict";
@@ -88,6 +111,64 @@ async function api(path) {
   if (r.status === 401) { location.href = "/dash/login"; throw new Error("login"); }
   return r.json();
 }
+let pf = null;  // 내 자산(거래 한도 계산용)
+let dlgSide = "", dlgStock = "", dlgPrice = 0, busy = false;
+function tradeBtns(s) {
+  const a = data.auth;
+  if (!(a.kind === "discord" && a.trade && data.me && data.me.in_game)) return null;
+  const mk = (cls, label, side) => { const b = el("button", {type: "button", class: "tbtn " + cls, text: label}); b.onclick = () => openTrade(side, s.name); return b; };
+  return el("div", null, mk("b", "사기", "buy"), mk("s", "팔기", "sell"));
+}
+const big = (v) => { try { return BigInt(v); } catch (e) { return null; } };
+const fmtBig = (n) => n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+function held(name) { const h = pf && pf.holdings.find((x) => x.name === name); return h ? BigInt(h.qty_raw) : 0n; }
+async function openTrade(side, name) {
+  if (!pf) await loadPf();
+  dlgSide = side; dlgStock = name; $("qty").value = ""; $("dMsg").textContent = ""; $("dMsg").className = "small";
+  const st = data.stocks.find((x) => x.name === name); dlgPrice = st.price;
+  $("dTitle").textContent = `${name} ${side === "buy" ? "사기" : "팔기"}`;
+  $("dHaveL").textContent = side === "buy" ? "보유 현금" : "보유 수량";
+  $("go").className = side === "buy" ? "b" : "s"; $("go").textContent = side === "buy" ? "사기 확인" : "팔기 확인";
+  updateDlg(); $("dlg").showModal(); $("qty").focus();
+}
+function maxQty() {
+  if (!pf) return 0n;
+  return dlgSide === "buy" ? BigInt(pf.cash_raw) / BigInt(dlgPrice) : held(dlgStock);
+}
+function updateDlg() {
+  if (!$("dlg").open && !dlgStock) return;
+  const st = data && data.stocks.find((x) => x.name === dlgStock); if (!st) return;
+  if (st.price !== dlgPrice) { $("dNote").textContent = `가격이 ${fmtBig(BigInt(dlgPrice))} → ${st.price_s}원으로 바뀌었어요. 다시 확인해주세요.`; dlgPrice = st.price; }
+  $("dPrice").textContent = fmtBig(BigInt(dlgPrice)) + "원";
+  $("dHave").textContent = !pf ? "-" : dlgSide === "buy" ? pf.cash + "원 (최대 " + fmtBig(maxQty()) + "주)" : fmtBig(held(dlgStock)) + "주";
+  const q = /^[0-9]{1,20}$/.test($("qty").value.trim()) ? BigInt($("qty").value.trim()) : null;
+  const ok = q !== null && q > 0n && q <= maxQty() && !busy;
+  $("dTotal").textContent = q ? fmtBig(q * BigInt(dlgPrice)) + "원" : "-";
+  const h = pf && pf.holdings.find((x) => x.name === dlgStock);
+  if (q && dlgSide === "sell" && h && q <= maxQty()) {
+    const avg = BigInt(String(h.avg).replace(/,/g, "")); const pl = (BigInt(dlgPrice) - avg) * q;
+    $("dNote").textContent = `예상 손익 ${pl >= 0n ? "+" : "-"}${fmtBig(pl >= 0n ? pl : -pl)}원 (평단 ${h.avg})`;
+  } else if (q && q > maxQty()) { $("dNote").textContent = dlgSide === "buy" ? "돈이 부족해요." : "가진 수량보다 많아요."; }
+  $("go").disabled = !ok;
+}
+async function doTrade() {
+  const q = $("qty").value.trim(); busy = true; $("go").disabled = true; $("dMsg").textContent = "처리 중...";
+  try {
+    const r = await fetch("/dash/api/trade", {method: "POST", credentials: "same-origin",
+      headers: {"Content-Type": "application/json", "X-CSRF-Token": data.auth.csrf},
+      body: JSON.stringify({guild, stock: dlgStock, side: dlgSide, qty: q, price: dlgPrice})});
+    if (r.status === 401) { location.href = "/dash/login"; return; }
+    const d = await r.json();
+    if (r.ok) { $("dMsg").className = "small ok"; $("dMsg").textContent = "✅ " + d.message.split("\n")[0]; $("qty").value = ""; }
+    else { $("dMsg").className = "small err"; $("dMsg").textContent = d.error || "실패했어요."; }
+  } catch (e) { $("dMsg").className = "small err"; $("dMsg").textContent = "연결에 실패했어요."; }
+  busy = false; await load(); updateDlg();
+}
+$("qty").addEventListener("input", updateDlg);
+$("dMax").onclick = () => { $("qty").value = maxQty().toString(); updateDlg(); };
+$("dHalf").onclick = () => { $("qty").value = (maxQty() / 2n).toString(); updateDlg(); };
+$("dCancel").onclick = () => { $("dlg").close(); dlgStock = ""; };
+$("go").onclick = doTrade;
 function spark(h, up) {
   const w = 90, ht = 26, lo = Math.min(...h), hi = Math.max(...h), span = hi - lo || 1;
   const pts = h.map((v, i) => `${(i / Math.max(1, h.length - 1) * w).toFixed(1)},${(ht - 2 - (v - lo) / span * (ht - 4)).toFixed(1)}`).join(" ");
@@ -122,7 +203,7 @@ function render() {
       el("td", {class: "num"}, el("div", {text: s.price_s}), el("div", {class: cls + " small", text: pctText(s.pct)})),
       el("td", {class: "num hide-s"}, spark(s.history, s.diff)),
       el("td", null, el("span", {class: "badge v-" + s.verdict.replace(" ", "_"), text: s.verdict}), scoreBar(s.score),
-        el("div", {class: "dim small", text: "점수 " + s.score})),
+        el("div", {class: "dim small", text: "점수 " + s.score}), tradeBtns(s)),
       el("td", null, reasons)));
   }
   const n = $("news"); n.replaceChildren();
@@ -163,7 +244,8 @@ async function load() {
     const d = await api("/dash/api/data" + (guild ? "?guild=" + encodeURIComponent(guild) : ""));
     if (d.error) { $("stocks").replaceChildren(el("tr", null, el("td", {text: d.error}))); $("pf").textContent = ""; return; }
     data = d; guild = d.guild; render(); tick();
-    if (d.auth.kind === "discord" || $("player").value) loadPf();
+    if (d.auth.kind === "discord" || $("player").value) await loadPf();
+    updateDlg();
   } catch (e) { if (e.message !== "login") console.error(e); }
 }
 async function loadPf() {
@@ -171,7 +253,8 @@ async function loadPf() {
   if (!mine && !u) { box.className = "dim"; box.textContent = "유저를 고르면 가진 종목별로 팔지/보유할지 알려줘요."; return; }
   const d = await api(`/dash/api/portfolio?guild=${encodeURIComponent(guild)}&user=${encodeURIComponent(u)}`);
   box.className = ""; box.replaceChildren();
-  if (d.error) { box.textContent = d.error; return; }
+  if (d.error) { pf = null; box.textContent = d.error; return; }
+  pf = mine ? d : null;
   box.append(el("div", null, mine ? "" : el("b", {text: d.name + " · "}), `현금 ${d.cash}원 · 총 자산 ${d.total}원`));
   if (!d.holdings.length) box.append(el("div", {class: "dim", text: "가진 주식이 없어요."}));
   for (const h of d.holdings) {

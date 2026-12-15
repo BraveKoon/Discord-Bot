@@ -1391,13 +1391,39 @@ def _web_next_tick():
     return nxt.timestamp() if nxt is not None else None
 
 
+async def _web_trade_async(gid, uid, stock, side, qty, expect):
+    """웹에서 온 거래를 봇의 메인 흐름에서 처리해요. (불러오기~저장 사이에 await 가 없어서 명령어와 겹치지 않아요)"""
+    if not store.loaded:
+        return 503, {"error": "데이터를 아직 불러오는 중이에요. 잠시 뒤에 다시 해주세요."}
+    data = load_stock_data()
+    g = data.get("guilds", {}).get(str(gid))
+    st = g["stocks"].get(stock) if g else None
+    if st is None:
+        return 404, {"error": f"'{stock}' 종목이 없어요."}
+    if str(uid) not in g["players"]:
+        return 404, {"error": "아직 주식 게임에 참여하지 않았어요. 디스코드에서 `/내주식`을 먼저 써보세요."}
+    if st["price"] != expect:
+        return 409, {"error": f"그 사이 가격이 바뀌었어요. 새 가격 {st['price']:,}원으로 다시 확인해주세요.",
+                     "price": st["price"]}
+    ok, msg = (do_buy if side == "buy" else do_sell)(g, int(uid), stock, qty)
+    if not ok:
+        return 400, {"error": msg.replace("**", "").replace("`", "")}
+    save_stock_data(data)
+    return 200, {"message": msg.replace("**", "").replace("`", "")}
+
+
+def _web_trade(gid, uid, stock, side, qty, expect):
+    fut = asyncio.run_coroutine_threadsafe(_web_trade_async(gid, uid, stock, side, qty, expect), bot.loop)
+    return fut.result(timeout=15)
+
+
 def _web_is_member(gid, uid) -> bool:
     g = bot.get_guild(int(gid)) if str(gid).isdigit() else None
     return bool(g and str(uid).isdigit() and g.get_member(int(uid)) is not None)
 
 
 webapp.set_context(
-    is_member=_web_is_member, client_id=lambda: bot.user.id if bot.user else None,
+    trade=_web_trade, is_member=_web_is_member, client_id=lambda: bot.user.id if bot.user else None,
     get_stock=load_stock_data, guild_name=_web_guild_name, member_name=_web_member_name,
     next_tick_ts=_web_next_tick, sector_of=lambda name, st: stock_sector(name, st),
     tick_minutes=STOCK_TICK_MINUTES,

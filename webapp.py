@@ -223,6 +223,7 @@ def oauth_callback():
         return redirect("/dash/login?msg=" + urllib.parse.quote("디스코드 로그인에 실패했어요. 잠시 뒤에 다시 해주세요."))
     session.clear()
     session["uid"] = uid
+    session["csrf"] = secrets.token_urlsafe(24)  # 거래 요청 위조 방지용
     session["dname"] = str(me.get("global_name") or me.get("username") or "")[:40]
     session.permanent = True
     return redirect("/dash/")
@@ -291,11 +292,15 @@ def _stock_rows(g: dict) -> list:
 
 def _auth_info() -> dict:
     uid = _uid()
+    if uid and not session.get("csrf"):
+        session["csrf"] = secrets.token_urlsafe(24)  # 이전에 로그인한 사람도 거래 토큰을 받게
     return {
         "kind": "discord" if uid else "guest" if _oauth_on() else "password",
         "name": session.get("dname", "") if uid else "",
         "pick": bool(not uid and not _oauth_on()),  # 접속 코드만 쓰는 예전 방식에서만 유저를 골라 봐요
         "oauth": _oauth_on(),
+        "csrf": (session.get("csrf") or "") if uid else "",
+        "trade": bool(uid and CTX.get("trade")),
     }
 
 
@@ -366,10 +371,63 @@ def api_portfolio():
         pnl = (price / h["avg"] - 1) * 100 if h.get("avg") else 0.0
         weight = values[n] / total * 100 if total else 0.0
         rows.append({
-            "name": n, "qty": _fmt(h["qty"]), "avg": _fmt(h["avg"]), "price": _fmt(price),
+            "name": n, "qty": _fmt(h["qty"]), "qty_raw": str(int(h["qty"])), "avg": _fmt(h["avg"]), "price": _fmt(price),
             "value": _fmt(values[n]), "pnl": round(pnl, 2), "weight": round(weight, 1),
             "score": scores.get(n, 0), "verdict": advisor.verdict_of(scores.get(n, 0)),
             "advice": advisor.holding_advice(h, price, scores.get(n, 0), weight),
         })
     rows.sort(key=lambda r: -r["weight"])
-    return jsonify(name=CTX["member_name"](gid, uid), cash=_fmt(p["cash"]), total=_fmt(total), holdings=rows)
+    return jsonify(name=CTX["member_name"](gid, uid), cash=_fmt(p["cash"]), cash_raw=str(int(p["cash"])),
+                   total=_fmt(total), holdings=rows)
+
+
+# ----- 매수/매도 (디스코드로 로그인한 본인만, 본인 계정으로만) -----
+_trade_hist: dict = {}
+TRADE_PER_MIN = 20
+TRADE_GAP = 1.0  # 연달아 누르기 방지(초)
+
+
+def _trade_limited(uid: str) -> bool:
+    now = time.time()
+    hist = [t for t in _trade_hist.get(uid, []) if now - t < 60]
+    if len(_trade_hist) > 5000:
+        _trade_hist.clear()
+    limited = len(hist) >= TRADE_PER_MIN or bool(hist and now - hist[-1] < TRADE_GAP)
+    if not limited:
+        hist.append(now)
+    _trade_hist[uid] = hist
+    return bool(limited)
+
+
+@bp.route("/api/trade", methods=["POST"])
+def api_trade():
+    if not _authed():
+        abort(401)
+    uid = _uid()
+    if not uid or not CTX.get("trade"):
+        return jsonify(error="디스코드로 로그인해야 거래할 수 있어요."), 403
+    token = request.headers.get("X-CSRF-Token", "")
+    if not token or not hmac.compare_digest(token.encode(), (session.get("csrf") or "").encode()):
+        return jsonify(error="요청이 올바르지 않아요. 페이지를 새로고침 해주세요."), 403
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(error="요청이 올바르지 않아요."), 400
+    side, stock, gid = body.get("side"), body.get("stock"), str(body.get("guild") or "")
+    qty_s, price = str(body.get("qty") or ""), body.get("price")
+    if side not in ("buy", "sell") or not isinstance(stock, str) or not 0 < len(stock) <= 60:
+        return jsonify(error="요청이 올바르지 않아요."), 400
+    if not qty_s.isdigit() or not 0 < len(qty_s) <= 20 or int(qty_s) < 1:
+        return jsonify(error="수량은 1 이상의 숫자로 입력해주세요."), 400
+    if isinstance(price, bool) or not isinstance(price, int) or price < 1:
+        return jsonify(error="요청이 올바르지 않아요."), 400
+    data = CTX["get_stock"]()
+    if gid not in _visible_guilds(data):
+        return jsonify(error="이 서버에서는 거래할 수 없어요."), 403
+    if _trade_limited(uid):
+        return jsonify(error="너무 빨리 누르고 있어요. 잠시 뒤에 다시 해주세요."), 429
+    try:
+        status, payload = CTX["trade"](gid, uid, stock, side, int(qty_s), price)
+    except Exception as e:  # 원인은 로그에만 종류로 남겨요
+        print(f"웹 거래 실패: {type(e).__name__}")
+        return jsonify(error="지금은 거래할 수 없어요. 잠시 뒤에 다시 해주세요."), 503
+    return jsonify(payload), status
