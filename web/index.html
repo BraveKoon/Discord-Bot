@@ -2,118 +2,221 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#16171a">
 <title>주식 도우미</title>
 <style>
-:root{--bg:#1e1f22;--card:#2b2d31;--line:#3f4147;--fg:#dcddde;--dim:#949ba4;--up:#e06c75;--down:#5fa8d3;--buy:#e06c75;--sell:#5fa8d3}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-size:14px}
-header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
-header h1{font-size:17px;margin:0;flex:1 1 auto}
-select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
-button{cursor:pointer}
+:root{--bg:#16171a;--card:#23252a;--card2:#2c2f35;--line:#383b42;--fg:#eceef1;--dim:#9aa1ab;--up:#ff6b78;--down:#4da3ff;
+  --buy:#ff5a67;--sell:#3d8bff;--ok:#5fd68a;--err:#ff7a85;--brand:#5865f2;--nav:64px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  font-size:15px;line-height:1.45;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;min-height:100vh;
+  padding-bottom:calc(var(--nav) + env(safe-area-inset-bottom))}
+[hidden]{display:none!important}
 a{color:inherit;text-decoration:none}
-main{width:100%;margin:0;padding:14px;display:grid;gap:14px}
-section{background:var(--card);border-radius:12px;padding:14px}
-h2{margin:0 0 10px;font-size:15px}
-.dim{color:var(--dim)}.small{font-size:12px}
-table{width:100%;border-collapse:collapse}
-th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--dim);font-weight:500;font-size:12px}
-td.num,th.num{text-align:right;white-space:nowrap}
-.up{color:var(--up)}.down{color:var(--down)}
-.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;white-space:nowrap;border:1px solid}
-.v-강한_매수,.v-매수{color:var(--buy);border-color:var(--buy)}
-.v-강한_매도,.v-매도{color:var(--sell);border-color:var(--sell)}
-.v-관망{color:var(--dim);border-color:var(--line)}
-.v-강한_매수{background:rgba(224,108,117,.18)}.v-강한_매도{background:rgba(95,168,211,.18)}
-ul.reasons{margin:4px 0 0;padding-left:16px;color:var(--dim);font-size:12px}
-ul.reasons li.p::marker{color:var(--up)}ul.reasons li.n::marker{color:var(--down)}
-.bar{height:6px;border-radius:3px;background:var(--line);position:relative;margin-top:4px;min-width:70px}
-.bar i{position:absolute;top:0;height:100%;border-radius:3px}
-.news li{padding:6px 0;border-bottom:1px solid var(--line);list-style:none}
-.news ul{margin:0;padding:0}
-.grid2{display:grid;gap:14px;grid-template-columns:1fr}
-@media(min-width:860px){.grid2{grid-template-columns:3fr 2fr}}
-@media(min-width:1500px){.grid2{grid-template-columns:2fr 1fr}}
-#tabMarket{display:grid;gap:14px}[hidden]{display:none!important}
-nav{display:flex;gap:6px}nav button.on{background:#5865f2;border-color:#5865f2;color:#fff}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.chips button{font-size:13px;border-radius:999px;padding:4px 12px}
-.chips button.on{background:#5865f2;border-color:#5865f2;color:#fff}
-.chips button.b.on{background:var(--buy);border-color:var(--buy)}.chips button.s.on{background:var(--sell);border-color:var(--sell)}
-.rq{width:90px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px;text-align:right}
-.res li{list-style:none;padding:4px 0;border-bottom:1px solid var(--line)}.res ul{margin:8px 0 0;padding:0}
-dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(380px,92vw)}
-dialog::backdrop{background:rgba(0,0,0,.6)}
-.tbtn{font-size:12px;padding:3px 10px;margin:6px 4px 0 0;border-radius:999px}
-.tbtn.b{border-color:var(--buy);color:var(--buy)}.tbtn.s{border-color:var(--sell);color:var(--sell)}
-.tbtn:disabled{opacity:.35;cursor:not-allowed}
-.row{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
-#qty{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin:8px 0}
-.ok{color:#a6d189}.err{color:#f38ba8}
-.dlgbtns{display:flex;gap:8px;margin-top:12px}.dlgbtns button{flex:1;padding:9px}
-#go.b{background:var(--buy);border-color:var(--buy);color:#fff}#go.s{background:var(--sell);border-color:var(--sell);color:#fff}
-#go:disabled{opacity:.4;cursor:not-allowed}
-footer{padding:6px 16px 28px;text-align:center}
-.nm{font-weight:600}
-@media(max-width:620px){.hide-s{display:none}td:first-child{min-width:84px}th,td{padding:8px 4px}}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card2);border-radius:12px;padding:10px 14px;min-height:44px}
+button:disabled{opacity:.4;cursor:not-allowed}
+select{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-height:40px;max-width:46vw}
+.dim{color:var(--dim)}.small{font-size:13px}.up{color:var(--up)}.down{color:var(--down)}.ok{color:var(--ok)}.err{color:var(--err)}
+b,.nm{font-weight:700}
+
+/* 위쪽 바 */
+header{display:flex;align-items:center;gap:10px;padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top));
+  background:var(--bg);position:sticky;top:0;z-index:5;border-bottom:1px solid var(--line)}
+header h1{font-size:18px;margin:0;flex:1;white-space:nowrap}
+.who{font-size:13px;color:var(--dim);max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.out{min-height:36px;padding:6px 12px;font-size:13px}
+
+/* 요약 바 */
+.stat{display:grid;grid-template-columns:1.5fr .7fr 1.1fr;gap:8px;padding:12px 16px 0}
+.stat .box{background:var(--card);border-radius:14px;padding:9px 11px;min-width:0}
+.stat .k{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stat .v{font-size:16px;font-weight:800;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat.one{grid-template-columns:1fr}
+.prog{height:4px;background:var(--line);border-radius:2px;margin-top:6px;overflow:hidden}.prog i{display:block;height:100%;background:var(--brand);width:0;transition:width .9s linear}
+
+main{padding:14px 16px 24px;width:100%}
+.view{display:grid;gap:14px}
+.title{font-size:20px;font-weight:800;margin:6px 0 0}
+.sub{color:var(--dim);font-size:13px;margin-top:-8px}
+
+/* 필터 칩 */
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.chips::-webkit-scrollbar{display:none}
+.chips.wrap{flex-wrap:wrap;overflow:visible}.chips.wrap .lbl{flex-basis:100%}
+.chip{flex:0 0 auto;border-radius:999px;min-height:40px;padding:8px 16px;font-weight:600;background:var(--card);white-space:nowrap}
+.chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.chip.b.on{background:var(--buy);border-color:var(--buy)}.chip.s.on{background:var(--sell);border-color:var(--sell)}
+.chip small{opacity:.8;margin-left:4px}
+
+/* 종목 카드 */
+.cards{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.card{background:var(--card);border-radius:18px;padding:16px;border-left:6px solid var(--line);display:grid;gap:12px;align-content:start}
+.card.buy{border-left-color:var(--buy)}.card.sell{border-left-color:var(--sell)}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.head .name{font-size:18px;font-weight:800;line-height:1.25}
+.tag{display:inline-block;font-size:12px;color:var(--dim);background:var(--card2);border-radius:999px;padding:2px 9px;margin-top:4px}
+.pill{border-radius:999px;padding:6px 14px;font-weight:800;font-size:14px;white-space:nowrap;border:2px solid transparent}
+.pill.v-강한_매수{background:var(--buy);color:#fff}.pill.v-매수{background:rgba(255,90,103,.16);color:var(--buy);border-color:var(--buy)}
+.pill.v-강한_매도{background:var(--sell);color:#fff}.pill.v-매도{background:rgba(61,139,255,.16);color:var(--sell);border-color:var(--sell)}
+.pill.v-관망{background:var(--card2);color:var(--dim)}
+.priceRow{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.price{font-size:28px;font-weight:800;letter-spacing:-.5px}
+.chg{font-weight:700;font-size:15px;padding:2px 10px;border-radius:8px}
+.chg.up{background:rgba(255,107,120,.14)}.chg.down{background:rgba(77,163,255,.14)}.chg.flat{background:var(--card2);color:var(--dim)}
+svg.sp{width:100%;height:56px;display:block}
+.gauge{display:flex;align-items:center;gap:10px}
+.gauge .lab{font-size:13px;color:var(--dim);white-space:nowrap;min-width:64px}
+.track{flex:1;height:10px;border-radius:5px;background:var(--card2);position:relative;overflow:hidden}
+.track::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;background:var(--line)}
+.track i{position:absolute;top:0;bottom:0;border-radius:5px}
+.reasons{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.reasons li{font-size:14px;padding:7px 10px;border-radius:10px;background:var(--card2);display:flex;gap:8px;align-items:flex-start}
+.reasons li::before{content:"";flex:0 0 8px;height:8px;border-radius:50%;margin-top:7px;background:var(--dim)}
+.reasons li.p::before{background:var(--up)}.reasons li.n::before{background:var(--down)}
+details summary{cursor:pointer;color:var(--dim);font-size:13px;padding:4px 0;list-style:none}
+details summary::-webkit-details-marker{display:none}
+.mine{font-size:13px;background:var(--card2);border-radius:10px;padding:7px 10px;display:flex;justify-content:space-between;gap:8px}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bigbtn{min-height:50px;border-radius:14px;font-weight:800;font-size:16px;border:0;color:#fff}
+.bigbtn.b{background:var(--buy)}.bigbtn.s{background:var(--sell)}
+.bigbtn.ghost{background:var(--card2);color:var(--fg);border:1px solid var(--line)}
+
+/* 추천 거래 */
+.rc{background:var(--card);border-radius:18px;padding:14px;display:grid;gap:10px;border-left:6px solid var(--line)}
+.rc.buy{border-left-color:var(--buy)}.rc.sell{border-left-color:var(--sell)}.rc.off{opacity:.45}
+.rc .top{display:flex;align-items:center;gap:12px}
+.rc .top .nm{flex:1;font-size:17px;min-width:0}
+.sw{appearance:none;-webkit-appearance:none;width:52px;height:30px;border-radius:15px;background:var(--line);position:relative;flex:0 0 auto;cursor:pointer;border:0;transition:.15s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.15s}
+.sw:checked{background:var(--ok)}.sw:checked::after{left:25px}
+.side{border-radius:999px;padding:4px 12px;font-weight:800;font-size:13px}
+.side.b{background:rgba(255,90,103,.18);color:var(--buy)}.side.s{background:rgba(61,139,255,.18);color:var(--sell)}
+.stepper{display:grid;grid-template-columns:48px 1fr 48px;gap:8px}
+.stepper button{font-size:22px;font-weight:700;padding:0}
+.stepper input,.qtyin{width:100%;text-align:center;font-size:18px;font-weight:700;background:var(--bg);border:1px solid var(--line);border-radius:12px;min-height:48px;padding:6px 10px}
+.quick{display:flex;gap:8px;flex-wrap:wrap}.quick button{flex:1;min-height:38px;padding:6px 8px;font-size:13px}
+.line{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.sumbar{position:sticky;bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 8px);background:var(--card2);border:1px solid var(--line);
+  border-radius:18px;padding:10px 12px;display:grid;gap:8px;box-shadow:0 -8px 24px rgba(0,0,0,.35);z-index:3}
+.sumbar .line b{font-size:17px}
+.res{background:var(--card);border-radius:18px;padding:14px}
+.res li{list-style:none;padding:8px 0;border-bottom:1px solid var(--line)}.res li:last-child{border:0}.res ul{margin:6px 0 0;padding:0}
+
+/* 내 자산 */
+.hero{background:linear-gradient(135deg,#343a8f,#23252a 70%);border-radius:20px;padding:18px;display:grid;gap:6px}
+.hero .big{font-size:32px;font-weight:900;letter-spacing:-.5px}
+.hero .rk{display:inline-block;background:rgba(255,255,255,.14);border-radius:999px;padding:3px 12px;font-size:13px;font-weight:700;justify-self:start}
+.hold{background:var(--card);border-radius:18px;padding:14px;display:grid;gap:10px;border-left:6px solid var(--line)}
+.hold.buy{border-left-color:var(--buy)}.hold.sell{border-left-color:var(--sell)}
+.advice{font-size:14px;background:var(--card2);border-radius:10px;padding:9px 11px}
+.wbar{height:6px;border-radius:3px;background:var(--card2);overflow:hidden}.wbar i{display:block;height:100%;background:var(--brand)}
+
+/* 소식 */
+.news{background:var(--card);border-radius:16px;padding:13px 14px;display:flex;gap:12px}
+.news .ic{font-size:22px;line-height:1.2}.news .tm{font-size:12px;color:var(--dim)}
+.empty{background:var(--card);border-radius:18px;padding:26px 18px;text-align:center;color:var(--dim)}
+.empty a{color:var(--brand);font-weight:700;text-decoration:underline}
+
+/* 아래 탭 */
+nav{position:fixed;left:0;right:0;bottom:0;height:calc(var(--nav) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);
+  background:rgba(22,23,26,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);z-index:6}
+nav button{border:0;background:none;border-radius:0;display:grid;place-items:center;align-content:center;gap:2px;color:var(--dim);font-size:12px;padding:6px 0;min-height:0}
+nav button .i{font-size:22px;line-height:1}
+nav button.on{color:#fff;font-weight:800}nav button.on .i{filter:none}nav button:not(.on) .i{filter:grayscale(1);opacity:.7}
+@media(min-width:900px){
+  body{padding-bottom:0}
+  nav{position:sticky;top:0;order:1;height:auto;padding:0 16px;grid-template-columns:repeat(4,auto);justify-content:start;gap:6px;border-top:0;border-bottom:1px solid var(--line);background:var(--bg)}
+  nav button{grid-auto-flow:column;gap:8px;padding:12px 18px;font-size:15px}
+  header{position:static}.sumbar{bottom:16px}
+  main{order:2}
+}
+
+/* 거래 시트 */
+dialog{background:var(--card);color:var(--fg);border:0;border-radius:24px 24px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));
+  width:100%;max-width:520px;margin:auto auto 0;box-shadow:0 -10px 40px rgba(0,0,0,.5)}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+@media(min-width:700px){dialog{margin:auto;border-radius:24px}}
+dialog h2{margin:0 0 12px;font-size:20px}
+.grab{width:44px;height:5px;border-radius:3px;background:var(--line);margin:-8px auto 14px}
+.dlgbtns{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:14px}
+#go.b{background:var(--buy)}#go.s{background:var(--sell)}
+.ol{display:grid;gap:6px;margin:6px 0 10px}.ol div{display:flex;justify-content:space-between;gap:10px;font-size:15px}
 </style>
 </head>
 <body>
 <header>
   <h1>📈 주식 도우미</h1>
-  <nav id="tabs"><button type="button" data-tab="market">시세·추천</button><button type="button" data-tab="reco" id="tabRecoBtn">추천 거래</button></nav>
-  <select id="guild" aria-label="서버"></select>
-  <span id="who" class="small"></span>
-  <span id="clock" class="dim small"></span>
-  <a href="/dash/logout"><button type="button">나가기</button></a>
+  <select id="guild" aria-label="서버" hidden></select>
+  <span id="who" class="who"></span>
+  <a href="/dash/logout"><button type="button" class="out">나가기</button></a>
 </header>
+
+<div class="stat" id="stat"></div>
+
 <main>
-<div id="tabMarket">
-  <section>
-    <h2>종목별 추천 <span class="dim small">점수 높은 순 · 30초마다 자동 갱신</span></h2>
+  <div id="v-market" class="view">
+    <div class="title">종목별 추천</div>
+    <div class="sub">점수가 높을수록 매수, 낮을수록 매도 쪽이에요 · 30초마다 자동 갱신</div>
     <div id="filters" class="chips"></div>
-    <div style="overflow-x:auto"><table id="stocks"></table></div>
-  </section>
-  <div class="grid2">
-    <section>
-      <h2 id="pfTitle">내 자산</h2>
-      <div id="me" style="margin-bottom:8px"></div>
-      <select id="player" aria-label="유저" hidden></select>
-      <div id="pf" style="margin-top:10px" class="dim"></div>
-    </section>
-    <section class="news">
-      <h2>최근 소식</h2>
-      <ul id="news"></ul>
-    </section>
+    <div id="cards" class="cards"></div>
   </div>
-</div>
-<div id="tabReco" hidden>
-  <section>
-    <h2>추천 거래 <span class="dim small">추천대로 여러 종목을 한 번에 사고팔아요. 수량은 고칠 수 있어요.</span></h2>
-    <div id="recoBody" class="dim">불러오는 중...</div>
-  </section>
-</div>
+
+  <div id="v-reco" class="view" hidden>
+    <div class="title">추천 거래</div>
+    <div class="sub">추천대로 여러 종목을 한 번에 사고팔아요. 수량은 마음대로 고칠 수 있어요.</div>
+    <div id="recoBody" class="view"></div>
+  </div>
+
+  <div id="v-assets" class="view" hidden>
+    <div class="title">내 자산</div>
+    <select id="player" aria-label="유저" hidden style="max-width:100%"></select>
+    <div id="pf" class="view"></div>
+  </div>
+
+  <div id="v-news" class="view" hidden>
+    <div class="title">최근 소식</div>
+    <div id="newsList" class="view"></div>
+  </div>
+  <p class="dim small" style="text-align:center;margin:18px 0 0">참고용이에요. 호재/악재는 터지기 전에는 알 수 없고, 수익을 보장하지 않아요.</p>
 </main>
+
+<nav id="tabs">
+  <button type="button" data-tab="market"><span class="i">📊</span>시세·추천</button>
+  <button type="button" data-tab="reco"><span class="i">🛒</span>추천 거래</button>
+  <button type="button" data-tab="assets"><span class="i">💼</span>내 자산</button>
+  <button type="button" data-tab="news"><span class="i">📰</span>소식</button>
+</nav>
+
 <dialog id="dlg">
-  <h2 id="dTitle" style="margin:0 0 8px"></h2>
-  <div class="row"><span class="dim">현재가</span><b id="dPrice"></b></div>
-  <div class="row"><span class="dim" id="dHaveL"></span><span id="dHave"></span></div>
-  <input id="qty" inputmode="numeric" autocomplete="off" placeholder="수량">
-  <div style="display:flex;gap:6px"><button type="button" id="dMax" class="small">최대</button>
-    <button type="button" id="dHalf" class="small">절반</button></div>
-  <div class="row" style="margin-top:8px"><span class="dim">합계</span><b id="dTotal">-</b></div>
-  <div id="dNote" class="small dim" style="min-height:18px"></div>
-  <div id="dMsg" class="small" style="min-height:18px;margin-top:4px"></div>
-  <div class="dlgbtns"><button type="button" id="dCancel">닫기</button><button type="button" id="go">확인</button></div>
+  <div class="grab"></div>
+  <h2 id="dTitle"></h2>
+  <div class="line"><span class="dim">현재가</span><b id="dPrice"></b></div>
+  <div class="line" style="margin-top:4px"><span class="dim" id="dHaveL"></span><span id="dHave"></span></div>
+  <div style="margin:12px 0 8px"><input id="qty" class="qtyin" inputmode="numeric" autocomplete="off" placeholder="수량을 입력하세요"></div>
+  <div class="quick"><button type="button" data-q="25">25%</button><button type="button" data-q="50">50%</button><button type="button" data-q="75">75%</button><button type="button" data-q="100">최대</button></div>
+  <div class="line" style="margin-top:14px"><span class="dim">합계</span><b id="dTotal" style="font-size:22px">-</b></div>
+  <div id="dNote" class="small dim" style="min-height:20px;margin-top:4px"></div>
+  <div id="dMsg" class="small" style="min-height:20px;margin-top:2px"></div>
+  <div class="dlgbtns"><button type="button" id="dCancel">닫기</button><button type="button" id="go" class="bigbtn">확인</button></div>
 </dialog>
-<footer class="dim small">참고용이에요. 호재/악재는 터지기 전에는 알 수 없고, 수익을 보장하지 않아요.</footer>
+
+<dialog id="cfm">
+  <div class="grab"></div>
+  <h2>이 거래를 실행할까요?</h2>
+  <div id="cfmList" class="ol"></div>
+  <div class="line"><span class="dim">거래 후 현금</span><b id="cfmAfter"></b></div>
+  <div class="dlgbtns"><button type="button" id="cfmNo">취소</button><button type="button" id="cfmYes" class="bigbtn" style="background:var(--brand)">실행하기</button></div>
+</dialog>
+
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
-let guild = "", data = null, flt = "all";
+let guild = "", data = null, flt = "all", pf = null, view = "market", busy = false;
 const GROUP = (v) => v.includes("매수") ? "buy" : v.includes("매도") ? "sell" : "hold";
+const VC = (v) => v.replace(" ", "_");
 const ICON = {"호재":"📈","악재":"📉","업종호재":"🌐","업종악재":"🌐","상승세":"↗️","하락세":"↘️"};
 
 function el(tag, props, ...kids) {
@@ -129,86 +232,193 @@ async function api(path) {
   if (r.status === 401) { location.href = "/dash/login"; throw new Error("login"); }
   return r.json();
 }
-let pf = null;  // 내 자산(거래 한도 계산용)
-let dlgSide = "", dlgStock = "", dlgPrice = 0, busy = false;
-function tradeBtns(s) {
-  const a = data.auth;
-  if (!(a.kind === "discord" && a.trade && data.me && data.me.in_game)) return null;
-  const mk = (cls, label, side) => { const b = el("button", {type: "button", class: "tbtn " + cls, text: label}); b.onclick = () => openTrade(side, s.name); return b; };
-  return el("div", null, mk("b", "사기", "buy"), mk("s", "팔기", "sell"));
-}
-const big = (v) => { try { return BigInt(v); } catch (e) { return null; } };
 const fmtBig = (n) => n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const signed = (n) => (n >= 0n ? "+" : "-") + fmtBig(n >= 0n ? n : -n);
+const pctText = (p) => (p > 0 ? "+" : "") + p.toFixed(2) + "%";
+function ago(ts) {
+  const m = Math.max(0, Math.floor((Date.now() / 1000 - ts) / 60));
+  return m < 1 ? "방금" : m < 60 ? m + "분 전" : Math.floor(m / 60) + "시간 전";
+}
+const isMe = () => data && data.auth.kind === "discord";
+const canTrade = () => isMe() && data.auth.trade && data.me && data.me.in_game;
 function held(name) { const h = pf && pf.holdings.find((x) => x.name === name); return h ? BigInt(h.qty_raw) : 0n; }
+const stockOf = (name) => data && data.stocks.find((x) => x.name === name);
+
+function spark(h, up) {
+  const w = 300, ht = 56, lo = Math.min(...h), hi = Math.max(...h), span = hi - lo || 1;
+  const pts = h.map((v, i) => `${(i / Math.max(1, h.length - 1) * w).toFixed(1)},${(ht - 4 - (v - lo) / span * (ht - 8)).toFixed(1)}`).join(" ");
+  const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg");
+  s.setAttribute("class", "sp"); s.setAttribute("viewBox", `0 0 ${w} ${ht}`); s.setAttribute("preserveAspectRatio", "none");
+  const p = document.createElementNS(ns, "polyline");
+  p.setAttribute("points", pts); p.setAttribute("fill", "none"); p.setAttribute("stroke-width", "2.4");
+  p.setAttribute("stroke-linejoin", "round"); p.setAttribute("stroke-linecap", "round"); p.setAttribute("vector-effect", "non-scaling-stroke");
+  p.setAttribute("stroke", up >= 0 ? "#ff6b78" : "#4da3ff"); s.append(p); return s;
+}
+function gauge(score) {
+  const w = Math.min(50, Math.abs(score) / 2), i = el("i");
+  i.style.width = w + "%"; i.style.left = score >= 0 ? "50%" : (50 - w) + "%"; i.style.background = score >= 0 ? "var(--buy)" : "var(--sell)";
+  const word = score >= 40 ? "강하게 사는 쪽" : score >= 15 ? "사는 쪽" : score > -15 ? "방향 없음" : score > -40 ? "파는 쪽" : "강하게 파는 쪽";
+  return el("div", {class: "gauge"}, el("span", {class: "lab", text: `점수 ${score}`}), el("div", {class: "track"}, i), el("span", {class: "lab", style: "text-align:right", text: word}));
+}
+
+/* ---------- 시세 ---------- */
+function renderMarket() {
+  const cnt = {all: data.stocks.length, buy: 0, sell: 0, hold: 0};
+  for (const x of data.stocks) cnt[GROUP(x.verdict)]++;
+  const fb = $("filters"); fb.replaceChildren();
+  for (const [k, label, c] of [["all", "전체", ""], ["buy", "매수 타이밍", "b"], ["sell", "매도 타이밍", "s"], ["hold", "관망", ""]]) {
+    const b = el("button", {type: "button", class: ("chip " + c + (flt === k ? " on" : "")).trim()}, label, el("small", {text: cnt[k]}));
+    b.onclick = () => { flt = k; renderMarket(); }; fb.append(b);
+  }
+  const box = $("cards"); box.replaceChildren();
+  const shown = data.stocks.filter((x) => flt === "all" || GROUP(x.verdict) === flt);
+  if (!shown.length) box.append(el("div", {class: "empty", text: "해당하는 종목이 없어요."}));
+  for (const s of shown) {
+    const dir = s.diff > 0 ? "up" : s.diff < 0 ? "down" : "flat", arrow = s.diff > 0 ? "▲" : s.diff < 0 ? "▼" : "–";
+    const reasons = el("ul", {class: "reasons"});
+    const rs = s.reasons.length ? s.reasons : [{text: "뚜렷한 신호가 없어요", dir: 0}];
+    const mk = (r) => el("li", {class: r.dir > 0 ? "p" : r.dir < 0 ? "n" : "", text: r.text});
+    rs.slice(0, 2).forEach((r) => reasons.append(mk(r)));
+    let more = null;
+    if (rs.length > 2) { const u = el("ul", {class: "reasons", style: "margin-top:6px"}); rs.slice(2).forEach((r) => u.append(mk(r))); more = el("details", null, el("summary", {text: `이유 ${rs.length - 2}개 더 보기`}), u); }
+    const h = pf && pf.holdings.find((x) => x.name === s.name);
+    const mine = h ? el("div", {class: "mine"}, el("span", {text: `보유 ${h.qty}주 · 평단 ${h.avg}`}), el("b", {class: h.pnl >= 0 ? "up" : "down", text: pctText(h.pnl)})) : null;
+    let acts = null;
+    if (canTrade()) {
+      const b1 = el("button", {type: "button", class: "bigbtn b", text: "사기"}), b2 = el("button", {type: "button", class: "bigbtn s", text: "팔기"});
+      b1.onclick = () => openTrade("buy", s.name); b2.onclick = () => openTrade("sell", s.name); b2.disabled = !h;
+      acts = el("div", {class: "acts"}, b1, b2);
+    }
+    box.append(el("article", {class: "card " + GROUP(s.verdict)},
+      el("div", {class: "head"}, el("div", null, el("div", {class: "name", text: s.name}), el("span", {class: "tag", text: `${s.sector} · 변동폭 ±${s.vol}%`})),
+        el("span", {class: "pill v-" + VC(s.verdict), text: s.verdict})),
+      el("div", {class: "priceRow"}, el("span", {class: "price", text: s.price_s}), el("span", {class: "chg " + dir, text: `${arrow} ${pctText(Math.abs(s.pct)).replace("+", "")}`})),
+      spark(s.history, s.diff), gauge(s.score), reasons, more, mine, acts));
+  }
+}
+
+/* ---------- 요약 바 ---------- */
+function renderStat() {
+  const box = $("stat"); box.replaceChildren();
+  if (isMe() && data.me && data.me.in_game) {
+    box.append(el("div", {class: "box"}, el("div", {class: "k", text: "내 총 자산"}), el("div", {class: "v", text: data.me.assets + "원"})),
+      el("div", {class: "box"}, el("div", {class: "k", text: "순위"}), el("div", {class: "v", text: `${data.me.rank}위`})));
+  }
+  box.className = "stat" + (isMe() && data.me && data.me.in_game ? "" : " one");
+  box.append(el("div", {class: "box"}, el("div", {class: "k", id: "clk", text: "다음 변동"}), el("div", {class: "v", id: "clkv", text: "-"}), el("div", {class: "prog"}, el("i", {id: "prog"}))));
+}
+function tick() {
+  if (!data || !$("clkv")) return;
+  const left = data.next_tick ? Math.max(0, Math.round(data.next_tick - Date.now() / 1000)) : null;
+  $("clkv").textContent = left == null ? "-" : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  $("clk").textContent = "다음 변동";
+  const total = (data.tick_minutes || 5) * 60;
+  $("prog").style.width = left == null ? "0" : Math.max(0, Math.min(100, (1 - left / total) * 100)) + "%";
+}
+
+/* ---------- 소식 ---------- */
+function renderNews() {
+  const box = $("newsList"); box.replaceChildren();
+  if (!data.news.length) { box.append(el("div", {class: "empty", text: "아직 소식이 없어요."})); return; }
+  for (const x of data.news) box.append(el("div", {class: "news"}, el("span", {class: "ic", text: ICON[x.kind] || "📰"}), el("div", null, el("div", {text: x.text}), el("div", {class: "tm", text: ago(x.ts)}))));
+}
+
+/* ---------- 내 자산 ---------- */
+function renderAssets() {
+  const box = $("pf"), a = data.auth; box.replaceChildren();
+  const p = $("player"); p.hidden = !a.pick;
+  if (a.pick) {
+    const cur = p.value;
+    p.replaceChildren(el("option", {value: "", text: "유저 선택"}), ...data.players.map((x, i) => el("option", {value: x.id, text: `${i + 1}위 ${x.name} (${x.assets}원)`})));
+    p.value = cur;
+  }
+  if (a.kind === "guest") { box.append(el("div", {class: "empty"}, el("a", {href: "/dash/oauth/start", text: "디스코드로 로그인"}), " 하면 내 자산이 보여요.")); return; }
+  if (a.kind === "password" && !p.value) { box.append(el("div", {class: "empty", text: "유저를 고르면 가진 종목별로 팔지/보유할지 알려줘요."})); return; }
+  if (a.kind === "discord" && data.me && !data.me.in_game) { box.append(el("div", {class: "empty", text: "아직 주식 게임에 참여하지 않았어요. 디스코드에서 /내주식 을 먼저 써보세요."})); return; }
+  if (!pfView) { box.append(el("div", {class: "empty", text: "불러오는 중..."})); return; }
+  const d = pfView;
+  if (d.error) { box.append(el("div", {class: "empty", text: d.error})); return; }
+  box.append(el("div", {class: "hero"}, el("div", {class: "small dim", text: (isMe() ? "" : d.name + " · ") + "총 자산"}), el("div", {class: "big", text: d.total + "원"}),
+    isMe() && data.me.rank ? el("span", {class: "rk", text: `${data.me.rank}위 / ${data.me.of}명`}) : null,
+    el("div", {class: "small", text: `현금 ${d.cash}원`})));
+  if (!d.holdings.length) box.append(el("div", {class: "empty", text: "가진 주식이 없어요. 시세 탭에서 사볼까요?"}));
+  for (const h of d.holdings) {
+    const g = GROUP(h.verdict);
+    const w = el("div", {class: "wbar"}, el("i", {style: `width:${Math.min(100, h.weight)}%`}));
+    const row = [];
+    if (canTrade() && isMe()) {
+      const b1 = el("button", {type: "button", class: "bigbtn b", text: "더 사기"}), b2 = el("button", {type: "button", class: "bigbtn s", text: "팔기"});
+      b1.onclick = () => openTrade("buy", h.name); b2.onclick = () => openTrade("sell", h.name); row.push(el("div", {class: "acts"}, b1, b2));
+    }
+    box.append(el("article", {class: "hold " + g},
+      el("div", {class: "head"}, el("div", {class: "name", style: "font-size:18px;font-weight:800", text: h.name}), el("span", {class: "pill v-" + VC(h.verdict), text: h.verdict})),
+      el("div", {class: "line"}, el("span", {class: "dim", text: `${h.qty}주 · 평단 ${h.avg} · 현재 ${h.price}`}), el("b", {class: h.pnl >= 0 ? "up" : "down", style: "font-size:18px", text: pctText(h.pnl)})),
+      el("div", null, el("div", {class: "line small dim"}, el("span", {text: "내 자산에서 차지하는 비중"}), el("span", {text: h.weight + "%"})), w),
+      el("div", {class: "advice", text: h.advice}), ...row));
+  }
+}
+let pfView = null;
+async function loadPf() {
+  const mine = isMe(), u = mine ? "" : $("player").value;
+  if (!mine && !u) { pfView = null; pf = null; return; }
+  const d = await api(`/dash/api/portfolio?guild=${encodeURIComponent(guild)}&user=${encodeURIComponent(u)}`);
+  pfView = d; pf = mine && !d.error ? d : null;
+}
+
+/* ---------- 거래 시트 (1건) ---------- */
+let dlgSide = "", dlgStock = "", dlgPrice = 0;
 async function openTrade(side, name) {
-  if (!pf) await loadPf();
-  dlgSide = side; dlgStock = name; $("qty").value = ""; $("dMsg").textContent = ""; $("dMsg").className = "small";
-  const st = data.stocks.find((x) => x.name === name); dlgPrice = st.price;
+  if (!pf) { await loadPf(); }
+  dlgSide = side; dlgStock = name; $("qty").value = ""; $("dMsg").textContent = ""; $("dMsg").className = "small"; $("dNote").textContent = "";
+  dlgPrice = stockOf(name).price;
   $("dTitle").textContent = `${name} ${side === "buy" ? "사기" : "팔기"}`;
   $("dHaveL").textContent = side === "buy" ? "보유 현금" : "보유 수량";
-  $("go").className = side === "buy" ? "b" : "s"; $("go").textContent = side === "buy" ? "사기 확인" : "팔기 확인";
-  updateDlg(); $("dlg").showModal(); $("qty").focus();
+  $("go").className = "bigbtn " + (side === "buy" ? "b" : "s"); $("go").textContent = side === "buy" ? "사기" : "팔기";
+  updateDlg(); $("dlg").showModal();
 }
-function maxQty() {
-  if (!pf) return 0n;
-  return dlgSide === "buy" ? BigInt(pf.cash_raw) / BigInt(dlgPrice) : held(dlgStock);
-}
+function maxQty() { return !pf ? 0n : dlgSide === "buy" ? BigInt(pf.cash_raw) / BigInt(dlgPrice) : held(dlgStock); }
 function updateDlg() {
   if (!$("dlg").open && !dlgStock) return;
-  const st = data && data.stocks.find((x) => x.name === dlgStock); if (!st) return;
+  const st = stockOf(dlgStock); if (!st) return;
   if (st.price !== dlgPrice) { $("dNote").textContent = `가격이 ${fmtBig(BigInt(dlgPrice))} → ${st.price_s}원으로 바뀌었어요. 다시 확인해주세요.`; dlgPrice = st.price; }
   $("dPrice").textContent = fmtBig(BigInt(dlgPrice)) + "원";
-  $("dHave").textContent = !pf ? "-" : dlgSide === "buy" ? pf.cash + "원 (최대 " + fmtBig(maxQty()) + "주)" : fmtBig(held(dlgStock)) + "주";
-  const q = /^[0-9]{1,20}$/.test($("qty").value.trim()) ? BigInt($("qty").value.trim()) : null;
-  const ok = q !== null && q > 0n && q <= maxQty() && !busy;
+  $("dHave").textContent = !pf ? "-" : dlgSide === "buy" ? `${pf.cash}원 (최대 ${fmtBig(maxQty())}주)` : fmtBig(held(dlgStock)) + "주";
+  const raw = $("qty").value.trim(), q = /^[0-9]{1,20}$/.test(raw) ? BigInt(raw) : null;
   $("dTotal").textContent = q ? fmtBig(q * BigInt(dlgPrice)) + "원" : "-";
   const h = pf && pf.holdings.find((x) => x.name === dlgStock);
   if (q && dlgSide === "sell" && h && q <= maxQty()) {
-    const avg = BigInt(String(h.avg).replace(/,/g, "")); const pl = (BigInt(dlgPrice) - avg) * q;
-    $("dNote").textContent = `예상 손익 ${pl >= 0n ? "+" : "-"}${fmtBig(pl >= 0n ? pl : -pl)}원 (평단 ${h.avg})`;
-  } else if (q && q > maxQty()) { $("dNote").textContent = dlgSide === "buy" ? "돈이 부족해요." : "가진 수량보다 많아요."; }
-  $("go").disabled = !ok;
+    const pl = (BigInt(dlgPrice) - BigInt(String(h.avg).replace(/,/g, ""))) * q;
+    $("dNote").textContent = `예상 손익 ${signed(pl)}원 (평단 ${h.avg})`;
+  } else if (q && q > maxQty()) $("dNote").textContent = dlgSide === "buy" ? "돈이 부족해요." : "가진 수량보다 많아요.";
+  $("go").disabled = !(q !== null && q > 0n && q <= maxQty() && !busy);
+}
+async function postJson(path, body) {
+  const r = await fetch(path, {method: "POST", credentials: "same-origin", headers: {"Content-Type": "application/json", "X-CSRF-Token": data.auth.csrf}, body: JSON.stringify(body)});
+  if (r.status === 401) { location.href = "/dash/login"; throw new Error("login"); }
+  return {ok: r.ok, d: await r.json()};
 }
 async function doTrade() {
-  const q = $("qty").value.trim(); busy = true; $("go").disabled = true; $("dMsg").textContent = "처리 중...";
+  busy = true; $("go").disabled = true; $("dMsg").className = "small"; $("dMsg").textContent = "처리 중...";
   try {
-    const r = await fetch("/dash/api/trade", {method: "POST", credentials: "same-origin",
-      headers: {"Content-Type": "application/json", "X-CSRF-Token": data.auth.csrf},
-      body: JSON.stringify({guild, stock: dlgStock, side: dlgSide, qty: q, price: dlgPrice})});
-    if (r.status === 401) { location.href = "/dash/login"; return; }
-    const d = await r.json();
-    if (r.ok) { $("dMsg").className = "small ok"; $("dMsg").textContent = "✅ " + d.message.split("\n")[0]; $("qty").value = ""; }
+    const {ok, d} = await postJson("/dash/api/trade", {guild, stock: dlgStock, side: dlgSide, qty: $("qty").value.trim(), price: dlgPrice});
+    if (ok) { $("dMsg").className = "small ok"; $("dMsg").textContent = "✅ " + d.message.split("\n")[0]; $("qty").value = ""; }
     else { $("dMsg").className = "small err"; $("dMsg").textContent = d.error || "실패했어요."; }
-  } catch (e) { $("dMsg").className = "small err"; $("dMsg").textContent = "연결에 실패했어요."; }
+  } catch (e) { if (e.message !== "login") { $("dMsg").className = "small err"; $("dMsg").textContent = "연결에 실패했어요."; } }
   busy = false; await load(); updateDlg();
 }
 $("qty").addEventListener("input", updateDlg);
-$("dMax").onclick = () => { $("qty").value = maxQty().toString(); updateDlg(); };
-$("dHalf").onclick = () => { $("qty").value = (maxQty() / 2n).toString(); updateDlg(); };
+document.querySelectorAll("#dlg .quick button").forEach((b) => b.onclick = () => { $("qty").value = (maxQty() * BigInt(b.dataset.q) / 100n).toString(); updateDlg(); });
 $("dCancel").onclick = () => { $("dlg").close(); dlgStock = ""; };
 $("go").onclick = doTrade;
-function showTab(name) {
-  $("tabMarket").hidden = name !== "market"; $("tabReco").hidden = name !== "reco";
-  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
-  if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
-  if (name === "reco") openReco();
-}
-document.querySelectorAll("#tabs button").forEach((b) => b.onclick = () => showTab(b.dataset.tab));
 
+/* ---------- 추천 거래 (여러 건) ---------- */
 let reco = null, recoPct = 50, recoRes = null;
-const canReco = () => data && data.auth.kind === "discord" && data.auth.trade && data.me && data.me.in_game;
-async function openReco() {
-  recoRes = null;
-  if (canReco() && !pf) await loadPf();
-  buildReco(); renderReco();
-}
 function buildReco() {
   reco = null;
-  if (!canReco() || !pf) return;
-  const byName = Object.fromEntries(data.stocks.map((x) => [x.name, x]));
+  if (!canTrade() || !pf) return;
   const rows = []; let proceeds = 0n;
   for (const h of pf.holdings) {
-    const st = byName[h.name]; if (!st || st.score > -15) continue;
+    const st = stockOf(h.name); if (!st || st.score > -15) continue;
     const q = BigInt(h.qty_raw); proceeds += q * BigInt(st.price);
     rows.push({name: h.name, side: "sell", price: st.price, qty: q.toString(), on: q > 0n, score: st.score, verdict: st.verdict});
   }
@@ -221,188 +431,126 @@ function buildReco() {
   }
   reco = rows;
 }
+const qOf = (r) => /^[0-9]{1,20}$/.test(r.qty) ? BigInt(r.qty) : null;
 function recoTotals() {
   let sell = 0n, buy = 0n, n = 0, bad = false;
   for (const r of reco) {
     if (!r.on) continue;
-    const q = /^[0-9]{1,20}$/.test(r.qty) ? BigInt(r.qty) : 0n;
-    if (q < 1n) { bad = true; continue; }
+    const q = qOf(r);
+    if (q === null || q < 1n) { bad = true; continue; }
     if (r.side === "sell") { if (q > held(r.name)) bad = true; sell += q * BigInt(r.price); } else buy += q * BigInt(r.price);
     n++;
   }
   return {sell, buy, n, bad, after: BigInt(pf.cash_raw) + sell - buy};
 }
+function recoMax(r) {
+  if (r.side === "sell") return held(r.name);
+  let sell = 0n, others = 0n;
+  for (const x of reco) { if (!x.on || x === r) continue; const q = qOf(x) || 0n; if (x.side === "sell") sell += q * BigInt(x.price); else others += q * BigInt(x.price); }
+  const free = BigInt(pf.cash_raw) + sell - others; return free > 0n ? free / BigInt(r.price) : 0n;
+}
 function renderReco() {
-  const box = $("recoBody"); box.className = ""; box.replaceChildren();
+  const box = $("recoBody"); box.replaceChildren();
   if (!data) return;
-  if (!canReco()) { box.className = "dim"; box.textContent = data.auth.kind === "discord" ? "디스코드에서 /내주식 으로 게임을 시작하면 쓸 수 있어요." : "디스코드로 로그인하면 쓸 수 있어요."; return; }
-  if (!pf) { box.className = "dim"; box.textContent = "자산을 불러오는 중..."; return; }
-  const pctBar = el("div", {class: "chips"}, el("span", {class: "dim small", text: "매수에 쓸 비율 (현금 + 매도 대금 기준) "}));
-  for (const v of [25, 50, 75, 100]) {
-    const b = el("button", {type: "button", class: recoPct === v ? "on" : "", text: v + "%"});
-    b.onclick = () => { recoPct = v; buildReco(); renderReco(); }; pctBar.append(b);
-  }
-  const rf = el("button", {type: "button", text: "추천 다시 계산"}); rf.onclick = () => { recoRes = null; buildReco(); renderReco(); }; pctBar.append(rf);
-  box.append(pctBar);
-  if (!reco.length) { box.append(el("div", {class: "dim", text: "지금은 사거나 팔 만한 추천이 없어요. (매수/매도 판정 종목 없음)"})); return; }
-  const t = el("table"); t.append(el("tr", null, el("th", {text: ""}), el("th", {text: "종목"}), el("th", {text: "구분"}),
-    el("th", {class: "num", text: "현재가"}), el("th", {class: "num", text: "수량"}), el("th", {class: "num", text: "금액"})));
-  const sums = el("div", {style: "margin-top:12px"}), go = el("button", {type: "button", id: "recoGo", style: "margin-top:10px;padding:9px 14px;background:#5865f2;border:0;color:#fff"});
-  const refreshSums = () => {
+  if (!canTrade()) { box.append(el("div", {class: "empty"}, isMe() ? "디스코드에서 /내주식 으로 게임을 시작하면 쓸 수 있어요." : el("a", {href: "/dash/oauth/start", text: "디스코드로 로그인"}), isMe() ? null : " 하면 쓸 수 있어요.")); return; }
+  if (!pf) { box.append(el("div", {class: "empty", text: "자산을 불러오는 중..."})); return; }
+  if (recoRes) box.append(recoRes);
+  const chips = el("div", {class: "chips wrap"}, el("span", {class: "dim small lbl", text: "매수에 쓸 돈의 비율 (현금 + 매도 대금 기준)"}));
+  for (const v of [25, 50, 75, 100]) { const b = el("button", {type: "button", class: "chip" + (recoPct === v ? " on" : ""), text: v + "%"}); b.onclick = () => { recoPct = v; recoRes = null; buildReco(); renderReco(); }; chips.append(b); }
+  const rf = el("button", {type: "button", class: "chip", text: "다시 계산"}); rf.onclick = () => { recoRes = null; buildReco(); renderReco(); }; chips.append(rf);
+  box.append(chips);
+  if (!reco.length) { box.append(el("div", {class: "empty", text: "지금은 사거나 팔 만한 추천이 없어요. (매수/매도 판정 종목이 없어요)"})); return; }
+  const sums = el("div", {class: "sumbar"}), go = el("button", {type: "button", class: "bigbtn", style: "background:var(--brand)"});
+  const refresh = () => {
     const tt = recoTotals(); sums.replaceChildren(
-      el("div", {class: "row"}, el("span", {class: "dim", text: "매도 합계"}), el("span", {text: fmtBig(tt.sell) + "원"})),
-      el("div", {class: "row"}, el("span", {class: "dim", text: "매수 합계"}), el("span", {text: fmtBig(tt.buy) + "원"})),
-      el("div", {class: "row"}, el("span", {class: "dim", text: "거래 후 현금"}), el("b", {class: tt.after < 0n ? "err" : "", text: (tt.after < 0n ? "-" : "") + fmtBig(tt.after < 0n ? -tt.after : tt.after) + "원"})));
-    const okay = tt.n > 0 && !tt.bad && tt.after >= 0n && !busy;
-    go.disabled = !okay; go.textContent = `선택한 ${tt.n}건 실행`;
-    if (tt.after < 0n) sums.append(el("div", {class: "small err", text: "돈이 모자라요. 수량을 줄이거나 체크를 해제해주세요."}));
+      el("div", {class: "line small"}, el("span", {class: "dim", text: `매도 ${fmtBig(tt.sell)} · 매수 ${fmtBig(tt.buy)}`}),
+        el("span", null, "거래 후 ", el("b", {class: tt.after < 0n ? "err" : "", text: (tt.after < 0n ? "-" : "") + fmtBig(tt.after < 0n ? -tt.after : tt.after) + "원"}))));
+    if (tt.after < 0n) sums.append(el("div", {class: "small err", text: "돈이 모자라요. 수량을 줄이거나 끄기 해주세요."}));
     if (tt.bad) sums.append(el("div", {class: "small err", text: "수량을 확인해주세요. (0이거나 보유 수량보다 많아요)"}));
+    go.disabled = !(tt.n > 0 && !tt.bad && tt.after >= 0n && !busy); go.textContent = `${tt.n}건 한 번에 실행`; sums.append(go);
   };
   for (const r of reco) {
-    const cb = el("input", {type: "checkbox"}); cb.checked = r.on; cb.onchange = () => { r.on = cb.checked; refreshSums(); };
-    const amt = el("td", {class: "num"}), q = el("input", {class: "rq", inputmode: "numeric", value: r.qty});
-    const upd = () => { const ok = /^[0-9]{1,20}$/.test(r.qty); amt.textContent = ok ? fmtBig(BigInt(r.qty) * BigInt(r.price)) : "-"; };
-    q.oninput = () => { r.qty = q.value.trim(); upd(); refreshSums(); }; upd();
-    t.append(el("tr", null, el("td", null, cb),
-      el("td", null, el("div", {class: "nm", text: r.name}), el("div", {class: "dim small", text: `${r.verdict} · 점수 ${r.score}`})),
-      el("td", null, el("span", {class: "badge " + (r.side === "buy" ? "v-매수" : "v-매도"), text: r.side === "buy" ? "사기" : "팔기"})),
-      el("td", {class: "num", text: fmtBig(BigInt(r.price))}), el("td", {class: "num"}, q), amt));
+    const card = el("article", {class: "rc " + (r.side === "buy" ? "buy" : "sell") + (r.on ? "" : " off")});
+    const amt = el("b", {style: "font-size:18px"}), inp = el("input", {inputmode: "numeric", value: r.qty, "aria-label": r.name + " 수량"});
+    const upd = () => { const q = qOf(r); amt.textContent = q ? fmtBig(q * BigInt(r.price)) + "원" : "-"; };
+    const set = (v) => { r.qty = v.toString(); inp.value = r.qty; upd(); refresh(); };
+    inp.oninput = () => { r.qty = inp.value.trim(); upd(); refresh(); };
+    const minus = el("button", {type: "button", text: "−"}), plus = el("button", {type: "button", text: "+"});
+    minus.onclick = () => { const q = qOf(r) || 0n; set(q > 0n ? q - 1n : 0n); }; plus.onclick = () => set((qOf(r) || 0n) + 1n);
+    const sw = el("input", {type: "checkbox", class: "sw", "aria-label": r.name + " 선택"}); sw.checked = r.on;
+    sw.onchange = () => { r.on = sw.checked; card.classList.toggle("off", !r.on); refresh(); };
+    const quick = el("div", {class: "quick"});
+    for (const [label, pct] of [["25%", 25n], ["50%", 50n], ["최대", 100n]]) { const b = el("button", {type: "button", text: label}); b.onclick = () => set(recoMax(r) * pct / 100n); quick.append(b); }
+    card.append(el("div", {class: "top"}, sw, el("div", {class: "nm"}, r.name, el("div", {class: "small dim", style: "font-weight:400", text: `${r.verdict} · 점수 ${r.score}`})),
+        el("span", {class: "side " + (r.side === "buy" ? "b" : "s"), text: r.side === "buy" ? "사기" : "팔기"})),
+      el("div", {class: "line"}, el("span", {class: "dim", text: "현재가"}), el("b", {text: fmtBig(BigInt(r.price)) + "원"})),
+      el("div", {class: "stepper"}, minus, inp, plus), quick,
+      el("div", {class: "line"}, el("span", {class: "dim", text: "합계"}), amt));
+    upd(); box.append(card);
   }
-  go.onclick = async () => {
-    const tt = recoTotals(); const sellN = reco.filter((r) => r.on && r.side === "sell").length, buyN = reco.filter((r) => r.on && r.side === "buy").length;
-    if (!confirm(`매도 ${sellN}건, 매수 ${buyN}건을 실행할까요?\n(매도 ${fmtBig(tt.sell)}원 / 매수 ${fmtBig(tt.buy)}원)`)) return;
-    await runReco();
-  };
-  box.append(el("div", {style: "overflow-x:auto"}, t), sums, go); refreshSums();
-  if (recoRes) box.append(recoRes);
+  go.onclick = () => openConfirm();
+  box.append(sums); refresh();
 }
+function openConfirm() {
+  const tt = recoTotals(), list = $("cfmList"); list.replaceChildren();
+  for (const r of reco.filter((x) => x.on).sort((a, b) => (a.side === "sell" ? -1 : 1) - (b.side === "sell" ? -1 : 1))) {
+    list.append(el("div", null, el("span", {class: r.side === "buy" ? "up" : "down", text: `${r.side === "buy" ? "사기" : "팔기"} ${r.name}`}), el("b", {text: `${fmtBig(BigInt(r.qty))}주 · ${fmtBig(BigInt(r.qty) * BigInt(r.price))}원`})));
+  }
+  $("cfmAfter").textContent = fmtBig(tt.after) + "원"; $("cfm").showModal();
+}
+$("cfmNo").onclick = () => $("cfm").close();
+$("cfmYes").onclick = async () => { $("cfm").close(); await runReco(); };
 async function runReco() {
   const orders = reco.filter((r) => r.on).map((r) => ({stock: r.name, side: r.side, qty: r.qty, price: r.price}));
   busy = true; renderReco();
   let out;
   try {
-    const r = await fetch("/dash/api/trade_batch", {method: "POST", credentials: "same-origin",
-      headers: {"Content-Type": "application/json", "X-CSRF-Token": data.auth.csrf}, body: JSON.stringify({guild, orders})});
-    if (r.status === 401) { location.href = "/dash/login"; return; }
-    const d = await r.json();
-    if (!r.ok) out = el("div", {class: "err small", style: "margin-top:10px", text: d.error || "실패했어요."});
+    const {ok, d} = await postJson("/dash/api/trade_batch", {guild, orders});
+    if (!ok) out = el("div", {class: "res err", text: d.error || "실패했어요."});
     else {
       const ul = el("ul");
       for (const x of d.results) ul.append(el("li", {class: x.ok ? "ok" : "err", text: `${x.ok ? "✅" : "❌"} ${x.stock} ${x.side === "buy" ? "사기" : "팔기"}: ${x.ok ? x.message : x.error}`}));
-      out = el("div", {class: "res", style: "margin-top:10px"}, el("b", {text: `${d.done}/${d.total}건 완료`}), ul);
+      out = el("div", {class: "res"}, el("b", {text: `${d.done}/${d.total}건 완료`}), ul);
     }
-  } catch (e) { out = el("div", {class: "err small", text: "연결에 실패했어요."}); }
-  busy = false; await load(); buildReco(); recoRes = out; renderReco();
+  } catch (e) { if (e.message !== "login") out = el("div", {class: "res err", text: "연결에 실패했어요."}); }
+  busy = false; await load(); buildReco(); recoRes = out; renderReco(); window.scrollTo({top: 0, behavior: "smooth"});
 }
-function spark(h, up) {
-  const w = 90, ht = 26, lo = Math.min(...h), hi = Math.max(...h), span = hi - lo || 1;
-  const pts = h.map((v, i) => `${(i / Math.max(1, h.length - 1) * w).toFixed(1)},${(ht - 2 - (v - lo) / span * (ht - 4)).toFixed(1)}`).join(" ");
-  const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg");
-  s.setAttribute("width", w); s.setAttribute("height", ht); s.setAttribute("viewBox", `0 0 ${w} ${ht}`);
-  const p = document.createElementNS(ns, "polyline");
-  p.setAttribute("points", pts); p.setAttribute("fill", "none"); p.setAttribute("stroke-width", "1.6");
-  p.setAttribute("stroke", up >= 0 ? "#e06c75" : "#5fa8d3"); s.append(p); return s;
-}
-function pctText(p) { return (p > 0 ? "+" : "") + p.toFixed(2) + "%"; }
-function ago(ts) {
-  const m = Math.max(0, Math.floor((Date.now() / 1000 - ts) / 60));
-  return m < 1 ? "방금" : m < 60 ? m + "분 전" : Math.floor(m / 60) + "시간 전";
-}
-function scoreBar(score) {
-  const bar = el("div", {class: "bar"}), i = el("i");
-  const w = Math.min(50, Math.abs(score) / 2);
-  i.style.width = w + "%"; i.style.left = score >= 0 ? "50%" : (50 - w) + "%";
-  i.style.background = score >= 0 ? "#e06c75" : "#5fa8d3"; bar.append(i); return bar;
-}
+
+/* ---------- 전체 ---------- */
 function render() {
-  const t = $("stocks"); t.replaceChildren();
-  t.append(el("tr", null, el("th", {text: "종목"}), el("th", {class: "num", text: "현재가"}),
-    el("th", {class: "num hide-s", text: "흐름"}), el("th", {text: "판정"}), el("th", {text: "이유"})));
-  const cnt = {all: data.stocks.length, buy: 0, sell: 0, hold: 0};
-  for (const x of data.stocks) cnt[GROUP(x.verdict)]++;
-  const fb = $("filters"); fb.replaceChildren();
-  for (const [k, label, c] of [["all", "전체", ""], ["buy", "매수 타이밍", "b"], ["sell", "매도 타이밍", "s"], ["hold", "관망", ""]]) {
-    const b = el("button", {type: "button", class: (c + (flt === k ? " on" : "")).trim(), text: `${label} ${cnt[k]}`});
-    b.onclick = () => { flt = k; render(); }; fb.append(b);
-  }
-  const shown = data.stocks.filter((x) => flt === "all" || GROUP(x.verdict) === flt);
-  if (!shown.length) t.append(el("tr", null, el("td", {class: "dim", colspan: "5", text: "해당하는 종목이 없어요."})));
-  for (const s of shown) {
-    const cls = s.diff > 0 ? "up" : s.diff < 0 ? "down" : "dim";
-    const reasons = el("ul", {class: "reasons"});
-    for (const r of s.reasons) reasons.append(el("li", {class: r.dir > 0 ? "p" : "n", text: r.text}));
-    if (!s.reasons.length) reasons.append(el("li", {text: "뚜렷한 신호가 없어요"}));
-    t.append(el("tr", null,
-      el("td", null, el("div", {class: "nm", text: s.name}), el("div", {class: "dim small", text: `${s.sector} · ±${s.vol}%`})),
-      el("td", {class: "num"}, el("div", {text: s.price_s}), el("div", {class: cls + " small", text: pctText(s.pct)})),
-      el("td", {class: "num hide-s"}, spark(s.history, s.diff)),
-      el("td", null, el("span", {class: "badge v-" + s.verdict.replace(" ", "_"), text: s.verdict}), scoreBar(s.score),
-        el("div", {class: "dim small", text: "점수 " + s.score}), tradeBtns(s)),
-      el("td", null, reasons)));
-  }
-  const n = $("news"); n.replaceChildren();
-  if (!data.news.length) n.append(el("li", {class: "dim", text: "아직 소식이 없어요."}));
-  for (const x of data.news) n.append(el("li", null, (ICON[x.kind] || "📰") + " ", el("span", {class: "dim small", text: ago(x.ts) + " "}), x.text));
   const g = $("guild");
-  if (g.options.length !== data.guilds.length) {
-    g.replaceChildren(...data.guilds.map((x) => el("option", {value: x.id, text: x.name})));
-  }
+  if (g.options.length !== data.guilds.length) g.replaceChildren(...data.guilds.map((x) => el("option", {value: x.id, text: x.name})));
   g.value = guild; g.hidden = data.guilds.length < 2;
-  const a = data.auth, p = $("player"), cur = p.value;
-  $("who").textContent = a.kind === "discord" ? "👤 " + (data.me ? data.me.name : a.name) : "";
-  p.hidden = !a.pick;
-  if (a.pick) {
-    p.replaceChildren(el("option", {value: "", text: "유저 선택"}),
-      ...data.players.map((x, i) => el("option", {value: x.id, text: `${i + 1}위 ${x.name} (${x.assets}원)`})));
-    p.value = cur;
+  $("who").textContent = isMe() ? "👤 " + (data.me ? data.me.name : data.auth.name) : "";
+  renderStat(); renderMarket(); renderNews(); renderAssets();
+  if (view === "reco" && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("#recoBody") && document.activeElement.tagName === "INPUT")) {
+    if (reco) for (const r of reco) { const st = stockOf(r.name); if (st) r.price = st.price; }
+    renderReco();
   }
-  const me = $("me"); me.replaceChildren();
-  if (a.kind === "discord" && data.me) {
-    me.append(data.me.in_game
-      ? el("div", null, el("b", {text: data.me.assets + "원"}), el("span", {class: "dim small", text: `  총 자산 · ${data.me.rank}위 / ${data.me.of}명`}))
-      : el("div", {class: "dim", text: "아직 주식 게임에 참여하지 않았어요."}));
-  } else if (a.kind === "guest") {
-    $("pf").className = "dim"; $("pf").replaceChildren(el("a", {href: "/dash/oauth/start", style: "text-decoration:underline"}, "디스코드로 로그인"), " 하면 내 자산이 보여요.");
-  } else if (a.kind === "password") {
-    if (!$("player").value) $("pf").textContent = "유저를 고르면 가진 종목별로 팔지/보유할지 알려줘요.";
-  }
-}
-function tick() {
-  if (!data) return;
-  const left = data.next_tick ? Math.max(0, Math.round(data.next_tick - Date.now() / 1000)) : null;
-  $("clock").textContent = (data.last_tick ? "최근 변동 " + ago(data.last_tick) : "") +
-    (left == null ? "" : ` · 다음 변동 ${Math.floor(left / 60)}분 ${left % 60}초 후`);
+  tick();
 }
 async function load() {
   try {
     const d = await api("/dash/api/data" + (guild ? "?guild=" + encodeURIComponent(guild) : ""));
-    if (d.error) { $("stocks").replaceChildren(el("tr", null, el("td", {text: d.error}))); $("pf").textContent = ""; return; }
-    data = d; guild = d.guild; render(); tick();
-    if (d.auth.kind === "discord" || $("player").value) await loadPf();
-    updateDlg();
-    if (!$("tabReco").hidden && reco && !(document.activeElement && document.activeElement.classList.contains("rq"))) { for (const r of reco) { const st = data.stocks.find((x) => x.name === r.name); if (st) r.price = st.price; } renderReco(); }
+    if (d.error) { $("cards").replaceChildren(el("div", {class: "empty", text: d.error})); $("stat").replaceChildren(); return; }
+    data = d; guild = d.guild;
+    if (isMe() || $("player").value) await loadPf();
+    render(); updateDlg();
   } catch (e) { if (e.message !== "login") console.error(e); }
 }
-async function loadPf() {
-  const mine = data && data.auth.kind === "discord", u = mine ? "" : $("player").value, box = $("pf");
-  if (!mine && !u) { box.className = "dim"; box.textContent = "유저를 고르면 가진 종목별로 팔지/보유할지 알려줘요."; return; }
-  const d = await api(`/dash/api/portfolio?guild=${encodeURIComponent(guild)}&user=${encodeURIComponent(u)}`);
-  box.className = ""; box.replaceChildren();
-  if (d.error) { pf = null; box.textContent = d.error; return; }
-  pf = mine ? d : null;
-  box.append(el("div", null, mine ? "" : el("b", {text: d.name + " · "}), `현금 ${d.cash}원 · 총 자산 ${d.total}원`));
-  if (!d.holdings.length) box.append(el("div", {class: "dim", text: "가진 주식이 없어요."}));
-  for (const h of d.holdings) {
-    box.append(el("div", {style: "padding:8px 0;border-top:1px solid var(--line);margin-top:8px"},
-      el("div", null, el("span", {class: "nm", text: h.name + " "}), el("span", {class: "badge v-" + h.verdict.replace(" ", "_"), text: h.verdict})),
-      el("div", {class: "small dim", text: `${h.qty}주 · 평단 ${h.avg} · 현재 ${h.price} · 비중 ${h.weight}%`}),
-      el("div", {class: "small " + (h.pnl >= 0 ? "up" : "down"), text: "손익 " + pctText(h.pnl)}),
-      el("div", {class: "small", text: h.advice})));
-  }
+function showTab(name) {
+  view = name;
+  for (const v of ["market", "reco", "assets", "news"]) $("v-" + v).hidden = v !== name;
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
+  if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+  if (name === "reco" && data) { recoRes = null; buildReco(); renderReco(); }
+  window.scrollTo({top: 0});
 }
-$("guild").addEventListener("change", (e) => { guild = e.target.value; $("player").value = ""; $("pf").textContent = ""; load(); });
-$("player").addEventListener("change", loadPf);
-load().then(() => { if (location.hash === "#reco") showTab("reco"); else showTab("market"); }); setInterval(load, 30000); setInterval(tick, 1000);
+document.querySelectorAll("#tabs button").forEach((b) => b.onclick = () => showTab(b.dataset.tab));
+$("guild").addEventListener("change", (e) => { guild = e.target.value; $("player").value = ""; pf = null; pfView = null; load(); });
+$("player").addEventListener("change", async () => { await loadPf(); renderAssets(); });
+load().then(() => { const t = (location.hash || "").slice(1); showTab(["market", "reco", "assets", "news"].includes(t) ? t : "market"); });
+setInterval(load, 30000); setInterval(tick, 1000);
 </script>
 </body>
 </html>
