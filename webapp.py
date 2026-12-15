@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import time
 import urllib.error
@@ -304,6 +305,32 @@ def _auth_info() -> dict:
     }
 
 
+def _short_of(n: dict) -> str:
+    """웹에 보여줄 한 줄 이유. 예전에 저장된 소식은 긴 문장에서 뽑아내요."""
+    if n.get("short"):
+        return n["short"]
+    t, kind = str(n.get("text") or ""), n.get("kind")
+    fallback = lambda r: re.sub(r"(소식에|전망에|에|며)$", "", r).strip()
+    strip = CTX.get("short_reason") or fallback  # 봇이 가진 '짧은 이유' 사전으로 먼저 찾아요
+    if kind in ("호재", "악재"):
+        m = re.match(r"^.+?, (.+?) 주가가", t)
+        return strip(m.group(1)) if m else t
+    if kind in ("업종호재", "업종악재"):
+        m = re.search(r"업종 전체가 (.+?) (?:들썩여요|움츠러들어요)", t)
+        return strip(m.group(1)) if m else t
+    return {"상승세": "상승세 전환", "하락세": "하락세 전환"}.get(kind, t)
+
+
+def _news_rows(g: dict, secs: dict) -> list:
+    rows = []
+    for n in reversed((g.get("news") or [])[-30:]):
+        kind, subj = n.get("kind"), n.get("subject") or ""
+        sector = n.get("sector") or (subj if str(kind).startswith("업종") else secs.get(subj, "기타"))
+        rows.append({"ts": n.get("ts"), "kind": kind, "name": subj + (" 업종" if str(kind).startswith("업종") else ""),
+                     "sector": sector, "pct": n.get("pct"), "short": _short_of(n)})
+    return rows
+
+
 @bp.route("/api/data")
 def api_data():
     if not _authed():
@@ -334,7 +361,7 @@ def api_data():
         auth=auth, me=me, guilds=_guild_list(ids), guild=gid, guild_name=CTX["guild_name"](gid),
         last_tick=g.get("last_tick"), next_tick=CTX["next_tick_ts"](), tick_minutes=CTX["tick_minutes"],
         stocks=_stock_rows(g),
-        news=list(reversed((g.get("news") or [])[-20:])),
+        news=_news_rows(g, {n: CTX["sector_of"](n, st) for n, st in g["stocks"].items()}),
         players=players,
     )
 

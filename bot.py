@@ -1093,6 +1093,39 @@ TREND_NEWS = {
 }
 
 
+# 웹사이트에서 한 줄로 보여줄 짧은 이유. (디스코드는 위의 긴 문구를 그대로 써요)
+SHORT_REASON = {
+    "신형 반도체 대량 수주 소식에": "반도체 대량 수주", "차세대 제품 공개 이후 주문이 몰리며": "신제품 주문 폭주",
+    "해외 대형 고객사와 공급 계약을 맺으며": "해외 공급 계약", "주력 제품 발열 논란이 퍼지며": "제품 발열 논란",
+    "핵심 부품 공급이 끊겼다는 소식에": "부품 공급 중단", "신제품 출시가 연기되며": "신제품 출시 연기",
+    "신제품이 입소문을 타며": "신제품 입소문", "해외 수출 물량이 크게 늘며": "수출 물량 증가",
+    "원재료 가격이 안정돼 이익이 늘 거라는 전망에": "원가 안정·이익 개선", "위생 점검에서 문제가 지적되며": "위생 점검 지적",
+    "원재료 값이 오르며 수익성 우려에": "원재료값 상승", "불매 움직임이 퍼지며": "불매 확산",
+    "신약 임상 2상 통과 소식에": "임상 2상 통과", "기술 수출 계약이 성사되며": "기술 수출 계약",
+    "주요 학회에서 연구 결과가 호평받으며": "학회 연구 호평", "임상 시험에서 부작용이 보고되며": "임상 부작용 보고",
+    "허가 심사가 미뤄진다는 소식에": "허가 심사 지연", "핵심 연구진이 이탈한다는 소식에": "핵심 연구진 이탈",
+    "여객 수요가 폭발하며": "여객 수요 폭발", "노선 확대와 항공권 가격 인상 소식에": "노선 확대·운임 인상",
+    "국제 유가가 내려 비용 부담이 줄 거라는 전망에": "유가 하락", "기체 결함 점검으로 운항이 줄줄이 취소되며": "기체 결함·운항 취소",
+    "유가가 치솟아 비용 부담이 커지며": "유가 급등", "파업 예고 소식에": "파업 예고",
+    "신형 모델 사전 계약이 몰리며": "신차 사전계약 몰림", "해외 공장 증설 소식에": "해외 공장 증설",
+    "전기차 판매가 급증하며": "전기차 판매 급증", "대규모 리콜 소식에": "대규모 리콜",
+    "부품 수급 차질로 생산이 멈추며": "부품 차질·생산 중단", "신차 판매가 기대에 못 미치며": "신차 판매 부진",
+    "기준금리 인상으로 이자 수익이 늘 거란 기대에": "금리 인상 수혜", "분기 순이익이 시장 예상을 웃돌며": "실적 예상 상회",
+    "배당 확대 발표에": "배당 확대", "부실 대출이 늘었다는 소식에": "부실 대출 증가", "금융 당국의 제재 소식에": "당국 제재",
+    "분기 실적이 시장 예상을 밑돌며": "실적 예상 하회",
+    "대형 개발 사업을 따내며": "대형 사업 수주", "신도시 개발 호재 소식에": "신도시 개발", "분양이 완판되며": "분양 완판",
+    "공사 현장 사고로 영업이 정지되며": "현장 사고·영업정지", "자재값이 폭등해 원가 부담이 커지며": "자재값 폭등", "분양이 미달되며": "분양 미달",
+    "대규모 수주 소식에": "대규모 수주", "실적 개선 기대감에": "실적 개선 기대", "새 사업 진출 소식에": "신사업 진출",
+    "실적 부진 우려에": "실적 부진 우려", "경영진 관련 악재가 불거지며": "경영진 악재", "사업 차질 소식에": "사업 차질",
+    "정부 지원책 발표에": "정부 지원책", "업황 회복 기대가 퍼지며": "업황 회복 기대", "관련 수요가 크게 늘며": "수요 증가",
+    "규제 강화 소식에": "규제 강화", "업황 둔화 우려가 퍼지며": "업황 둔화 우려", "수요가 위축되며": "수요 위축",
+}
+
+
+def _short(phrase: str) -> str:
+    return SHORT_REASON.get(phrase) or re.sub(r"(소식에|전망에|에|며)$", "", phrase).strip()
+
+
 def stock_sector(name: str, st: dict) -> str:
     """종목의 업종. 처음 정해지면 종목 정보에 저장해 둬요(관리자가 바꾼 값도 존중)."""
     sec = st.get("sector")
@@ -1111,11 +1144,12 @@ def _size_word(pct: float) -> str:
     return "소폭" if a < 6 else "크게" if a < 12 else "급격히" if a < 20 else "폭발적으로"
 
 
-def add_news(g: dict, kind: str, subject: str, text: str, pct: float = None) -> str:
-    """소식을 기록해요. 화면 하단/최근 소식용 한 줄 문장을 돌려줘요."""
+def add_news(g: dict, kind: str, subject: str, text: str, pct: float = None, short: str = "", sector: str = "") -> str:
+    """소식을 기록해요. text 는 디스코드용 긴 문장, short/sector 는 웹사이트용 한 줄 요약이에요."""
     line = text if pct is None else f"{text} ({pct:+.1f}%)"
     g["news"] = (list(g.get("news") or []) + [
-        {"ts": int(time.time()), "kind": kind, "subject": subject, "text": line, "pct": pct}
+        {"ts": int(time.time()), "kind": kind, "subject": subject, "text": line, "pct": pct,
+         "short": short, "sector": sector}
     ])[-NEWS_KEEP:]
     return line
 
@@ -1142,8 +1176,9 @@ def tick_guild(g: dict) -> str:
         sec = random.choice(wide)
         up = random.random() < 0.5
         sector_move[sec] += random.uniform(0.03, 0.07) * (1 if up else -1)
+        sphrase = random.choice(SECTOR_NEWS[up])
         pending.append(("업종호재" if up else "업종악재", sec,
-                        f"{sec} 업종 전체가 {random.choice(SECTOR_NEWS[up])} {'들썩여요' if up else '움츠러들어요'}", None))
+                        f"{sec} 업종 전체가 {sphrase} {'들썩여요' if up else '움츠러들어요'}", None, _short(sphrase), sec))
 
     # 개별 호재/악재 (변동폭이 큰 종목일수록 소식이 잦아요)
     jumps = {}
@@ -1177,12 +1212,13 @@ def tick_guild(g: dict) -> str:
         elif name not in jumps and random.random() < REGIME_START_P:  # 조용히 추세가 시작돼요
             up = random.random() < 0.5
             regime, left = (1 if up else -1), random.randint(4, 10)
-            pending.append(("상승세" if up else "하락세", name, f"{name}, {random.choice(TREND_NEWS[up])}", None))
+            pending.append(("상승세" if up else "하락세", name, f"{name}, {random.choice(TREND_NEWS[up])}", None,
+                            "상승세 전환" if up else "하락세 전환", secs[name]))
 
         if name in jumps:
             change += jumps[name]
             regime, left = (1 if jumps[name] > 0 else -1), random.randint(3, 6)  # 소식 뒤에도 한동안 그 방향으로 기울어요
-            pending.append(("호재" if jumps[name] > 0 else "악재", name, name, name))
+            pending.append(("호재" if jumps[name] > 0 else "악재", name, name, name, "", secs[name]))
 
         change = max(-0.30, min(0.30, change))
         st["prev"] = st["price"]
@@ -1193,18 +1229,19 @@ def tick_guild(g: dict) -> str:
         st["history"] = (st["history"] + [st["price"]])[-HISTORY_LEN:]
 
     event_text = ""
-    for kind, subject, text, who in pending:
+    for kind, subject, text, who, short, sec_label in pending:
         if who is not None:  # 개별 호재/악재: 실제로 얼마나 움직였는지를 붙여요
             st = stocks[who]
             pct = (st["price"] - st["prev"]) / st["prev"] * 100 if st["prev"] else 0.0
             up = kind == "호재"
             phrase = random.choice(STOCK_NEWS.get(secs[who], STOCK_NEWS[NO_SECTOR])[0 if up else 1])
+            short = _short(phrase)
             text = f"{who}, {phrase} 주가가 {_size_word(pct)} {'오르고' if up else '내리고'} 있어요"
             if any(p != who for p in members.get(secs[who], [])):
                 text += f" (같은 {secs[who]} 업종도 영향)"
-            event_text = add_news(g, kind, subject, text, pct)
+            event_text = add_news(g, kind, subject, text, pct, short, sec_label)
         else:
-            event_text = add_news(g, kind, subject, text)
+            event_text = add_news(g, kind, subject, text, None, short, sec_label)
     now = time.time()  # 마지막 변동 시각과 가격 기록 시각(그래프의 가로축용)
     g["last_tick"] = now
     g["tick_times"] = (list(g.get("tick_times") or []) + [now])[-HISTORY_LEN:]
@@ -1460,7 +1497,7 @@ def _web_is_member(gid, uid) -> bool:
 
 
 webapp.set_context(
-    trade=_web_trade, trade_batch=_web_trade_batch, is_member=_web_is_member, client_id=lambda: bot.user.id if bot.user else None,
+    short_reason=_short, trade=_web_trade, trade_batch=_web_trade_batch, is_member=_web_is_member, client_id=lambda: bot.user.id if bot.user else None,
     get_stock=load_stock_data, guild_name=_web_guild_name, member_name=_web_member_name,
     next_tick_ts=_web_next_tick, sector_of=lambda name, st: stock_sector(name, st),
     tick_minutes=STOCK_TICK_MINUTES,

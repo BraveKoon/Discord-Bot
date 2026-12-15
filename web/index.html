@@ -117,6 +117,11 @@ details summary::-webkit-details-marker{display:none}
 /* 소식 */
 .news{background:var(--card);border-radius:16px;padding:13px 14px;display:flex;gap:12px}
 .news .ic{font-size:22px;line-height:1.2}.news .tm{font-size:12px;color:var(--dim)}
+.news{align-items:flex-start}.news .body{flex:1;min-width:0}
+.news .l1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.news .l1 .nm{font-size:16px}
+.news .why{margin-top:3px;font-size:15px}.news .meta{margin-top:4px;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--dim)}
+.kind{font-size:12px;font-weight:700;border-radius:6px;padding:1px 7px}
+.kind.up{background:rgba(255,107,120,.16);color:var(--up)}.kind.down{background:rgba(77,163,255,.16);color:var(--down)}.kind.mid{background:var(--card2);color:var(--dim)}
 .empty{background:var(--card);border-radius:18px;padding:26px 18px;text-align:center;color:var(--dim)}
 .empty a{color:var(--brand);font-weight:700;text-decoration:underline}
 
@@ -178,6 +183,7 @@ dialog h2{margin:0 0 12px;font-size:20px}
 
   <div id="v-news" class="view" hidden>
     <div class="title">최근 소식</div>
+    <div id="newsFilters" class="chips"></div>
     <div id="newsList" class="view"></div>
   </div>
   <p class="dim small" style="text-align:center;margin:18px 0 0">참고용이에요. 호재/악재는 터지기 전에는 알 수 없고, 수익을 보장하지 않아요.</p>
@@ -214,7 +220,7 @@ dialog h2{margin:0 0 12px;font-size:20px}
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
-let guild = "", data = null, flt = "all", pf = null, view = "market", busy = false;
+let guild = "", data = null, flt = "all", nflt = "all", pf = null, view = "market", busy = false;
 const GROUP = (v) => v.includes("매수") ? "buy" : v.includes("매도") ? "sell" : "hold";
 const VC = (v) => v.replace(" ", "_");
 const ICON = {"호재":"📈","악재":"📉","업종호재":"🌐","업종악재":"🌐","상승세":"↗️","하락세":"↘️"};
@@ -317,10 +323,28 @@ function tick() {
 }
 
 /* ---------- 소식 ---------- */
+const KIND_LABEL = {"호재": "호재", "악재": "악재", "업종호재": "업종 호재", "업종악재": "업종 악재", "상승세": "상승세", "하락세": "하락세"};
+const KIND_DIR = (k) => k === "호재" || k === "업종호재" || k === "상승세" ? "up" : "down";
 function renderNews() {
-  const box = $("newsList"); box.replaceChildren();
-  if (!data.news.length) { box.append(el("div", {class: "empty", text: "아직 소식이 없어요."})); return; }
-  for (const x of data.news) box.append(el("div", {class: "news"}, el("span", {class: "ic", text: ICON[x.kind] || "📰"}), el("div", null, el("div", {text: x.text}), el("div", {class: "tm", text: ago(x.ts)}))));
+  const fb = $("newsFilters"), box = $("newsList"); fb.replaceChildren(); box.replaceChildren();
+  const cnt = {};
+  for (const x of data.news) cnt[x.sector] = (cnt[x.sector] || 0) + 1;
+  const secs = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]);
+  if (nflt !== "all" && !cnt[nflt]) nflt = "all";
+  for (const k of ["all", ...secs]) {
+    const b = el("button", {type: "button", class: "chip" + (nflt === k ? " on" : "")}, k === "all" ? "전체" : k, el("small", {text: k === "all" ? data.news.length : cnt[k]}));
+    b.onclick = () => { nflt = k; renderNews(); }; fb.append(b);
+  }
+  const list = data.news.filter((x) => nflt === "all" || x.sector === nflt);
+  if (!list.length) { box.append(el("div", {class: "empty", text: "아직 소식이 없어요."})); return; }
+  for (const x of list) {
+    const dir = KIND_DIR(x.kind), pct = x.pct == null ? null : el("b", {class: x.pct >= 0 ? "up" : "down", text: pctText(x.pct)});
+    box.append(el("div", {class: "news"}, el("span", {class: "ic", text: ICON[x.kind] || "📰"}),
+      el("div", {class: "body"},
+        el("div", {class: "l1"}, el("span", {class: "nm", text: x.name}), pct, el("span", {class: "kind " + dir, text: KIND_LABEL[x.kind] || x.kind})),
+        el("div", {class: "why", text: x.short}),
+        el("div", {class: "meta"}, el("span", {class: "tag", style: "margin:0", text: x.sector}), el("span", {text: ago(x.ts)})))));
+  }
 }
 
 /* ---------- 내 자산 ---------- */
