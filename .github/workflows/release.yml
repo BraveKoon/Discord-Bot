@@ -1,0 +1,41 @@
+name: Release
+
+# Actions 탭 → Release → Run workflow 에서 태그(예: v1.0.0)를 입력하면 main 기준으로 릴리즈가 만들어져요.
+# (v* 태그를 푸시해도 자동으로 만들어져요.)
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "릴리즈 태그 (예: v1.0.0)"
+        required: true
+        default: "v1.0.0"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.ref }}
+          fetch-depth: 0
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "이미 $TAG 릴리즈가 있어요. 건너뜁니다."
+            exit 0
+          fi
+          gh release create "$TAG" \
+            --target "${{ github.event_name == 'workflow_dispatch' && 'main' || github.sha }}" \
+            --title "$TAG" \
+            --generate-notes \
+            --notes-file RELEASE_NOTES.md
