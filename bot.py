@@ -10,6 +10,8 @@ import os
 
 app = Flask(__name__)
 import webapp  # 주식 추천 웹사이트 (SITE_PASSWORD 가 있을 때만 켜져요)
+import bike  # 픽시 자전거 부품·그림·속도 계산
+import bike_discord
 
 webapp.register(app)
 
@@ -2139,6 +2141,7 @@ def build_dev_panel_embed() -> discord.Embed:
     embed.add_field(name="🔄 명령어 동기화", value="슬래시 명령어를 다시 동기화", inline=False)
     embed.add_field(name="📢 채널 메시지 보내기", value="지정한 채널에 봇으로 메시지 전송", inline=False)
     embed.add_field(name="💰 현금 설정", value="특정 유저의 현금을 설정 (서버/유저 ID 필요)", inline=False)
+    embed.add_field(name="🚲 부품 시세", value="자전거 부품 가격 수정 (이 서버)", inline=False)
     embed.add_field(name="🚪 로그아웃", value="개발자 모드 해제", inline=False)
     embed.set_footer(text="이 패널은 본인에게만 보입니다. 비밀번호를 아는 사람은 누구나 로그인할 수 있어요.")
     return embed
@@ -2325,6 +2328,10 @@ class DevPanelView(discord.ui.View):
     async def set_cash_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(DevSetCashModal())
 
+    @discord.ui.button(label="부품 시세", style=discord.ButtonStyle.secondary, emoji="🚲")
+    async def bike_price_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await bike_discord.open_price_panel(interaction)
+
     @discord.ui.button(label="로그아웃", style=discord.ButtonStyle.danger, emoji="🚪")
     async def logout_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
         DEV_USERS.discard(interaction.user.id)
@@ -2363,7 +2370,12 @@ async def dev_logout(interaction: discord.Interaction):
     await interaction.response.send_message("✅ 개발자 모드를 로그아웃했어요.", ephemeral=True)
 
 
+# ===== 픽시 자전거 =====
+bike_discord.setup(bot, load_stock_data, save_stock_data, ensure_guild, ensure_player, is_dev)
+
+
 if __name__ == "__main__":
+    Thread(target=bike.prefetch, daemon=True).start()  # 부품 사진을 미리 받아 둬요
     try:
         try:
             bot.run(TOKEN)
