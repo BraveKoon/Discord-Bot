@@ -2392,3 +2392,12 @@ if __name__ == "__main__":
             "오류: DISCORD_TOKEN이 잘못됐어요. Render 환경변수의 토큰이 맞는지, "
             "Discord Developer Portal에서 토큰을 재발급했다면 새 토큰으로 바꿨는지 확인하세요."
         )
+    except discord.HTTPException as e:
+        if e.status != 429:
+            raise
+        # Discord(Cloudflare)가 이 서버 IP 를 잠시 막은 상태예요. 바로 종료하면 Render 가 곧바로
+        # 다시 켜서 차단이 길어지므로, 한참 기다렸다가 종료해요. (웹 서버는 그동안 계속 응답해요)
+        wait = random.randint(900, 1500)
+        print(f"Discord 429 (요청 과다): {wait // 60}분 기다린 뒤 다시 시작해요.", flush=True)
+        time.sleep(wait)
+        raise SystemExit(1)
